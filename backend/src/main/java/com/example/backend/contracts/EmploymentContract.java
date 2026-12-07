@@ -81,6 +81,9 @@ public class EmploymentContract {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "archived_at")
+    private Instant archivedAt;
+
     @Version
     @Column(nullable = false)
     private long version;
@@ -226,6 +229,18 @@ public class EmploymentContract {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public Instant getArchivedAt() {
+        return archivedAt;
+    }
+
+    public void archive(Instant at) {
+        if (archivedAt != null) {
+            throw new IllegalStateException("Ce contrat est déjà archivé.");
+        }
+        archivedAt = at;
+        updatedAt = at;
     }
 
     private String normalizeOptional(String value) {

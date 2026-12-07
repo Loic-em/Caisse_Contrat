@@ -33,6 +33,9 @@ class CashRegularizationTests {
         UserAccount director = mock(UserAccount.class);
         when(manager.getRole()).thenReturn(null);
         when(director.getRole()).thenReturn(AccountRole.DIRECTEUR_GENERAL);
+        when(requester.getId()).thenReturn(UUID.randomUUID());
+        when(manager.getId()).thenReturn(UUID.randomUUID());
+        when(director.getId()).thenReturn(UUID.randomUUID());
 
         CashRequest request = new CashRequest(
                 UUID.randomUUID(),
@@ -41,7 +44,6 @@ class CashRegularizationTests {
                 today.minusDays(3),
                 today.minusDays(1),
                 "Transport",
-                new BigDecimal("10000"),
                 null,
                 requester,
                 now.minusSeconds(86400),
@@ -55,7 +57,7 @@ class CashRegularizationTests {
 
         CashRequestRepository requests = mock(CashRequestRepository.class);
         CashRequestEventRepository events = mock(CashRequestEventRepository.class);
-        when(requests.findAllByStatusAndEndDateBefore(CashRequestStatus.DECAISSEE, today))
+        when(requests.findAllByStatusAndEndDateLessThanEqual(CashRequestStatus.DECAISSEE, today))
                 .thenReturn(List.of(request));
         CashRequestService service = new CashRequestService(
                 requests, events, mock(UserAccountRepository.class), clock, 10);
@@ -74,13 +76,13 @@ class CashRegularizationTests {
     }
 
     @Test
-    void leavesMissionsEndingTodayOutOfRegularization() {
+    void includesMissionsEndingTodayInRegularization() {
         Instant now = Instant.parse("2026-11-14T01:00:00Z");
         Clock clock = Clock.fixed(now, ZoneOffset.UTC);
         LocalDate today = LocalDate.now(clock);
         CashRequestRepository requests = mock(CashRequestRepository.class);
         CashRequestEventRepository events = mock(CashRequestEventRepository.class);
-        when(requests.findAllByStatusAndEndDateBefore(CashRequestStatus.DECAISSEE, today))
+        when(requests.findAllByStatusAndEndDateLessThanEqual(CashRequestStatus.DECAISSEE, today))
                 .thenReturn(List.of());
         CashRequestService service = new CashRequestService(
                 requests, events, mock(UserAccountRepository.class), clock, 10);
@@ -101,12 +103,10 @@ class CashRegularizationTests {
                 LocalDate.of(2026, 11, 1),
                 LocalDate.of(2026, 11, 10),
                 "Transport",
-                new BigDecimal("10000"),
                 null,
                 mock(UserAccount.class),
                 now.minusSeconds(86400),
                 now.minusSeconds(86400));
-        // Simulate reaching EN_REGULARISATION status
         java.lang.reflect.Field statusField;
         try {
             statusField = CashRequest.class.getDeclaredField("status");
@@ -132,16 +132,14 @@ class CashRegularizationTests {
                 LocalDate.of(2026, 11, 1),
                 LocalDate.of(2026, 11, 10),
                 "Transport",
-                new BigDecimal("10000"),
                 null,
                 mock(UserAccount.class),
                 now.minusSeconds(86400),
                 now.minusSeconds(86400));
-        // Status is DRAFT by default
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> request.closeRegularization(now));
 
-        assertEquals("La demande n\u2019est pas \u00e0 cette \u00e9tape du circuit.", ex.getMessage());
+        assertEquals("La demande n’est pas à cette étape du circuit.", ex.getMessage());
     }
 }

@@ -27,9 +27,9 @@ const visaLabels = {
   DIRECTION: 'La Direction',
 }
 const supportingDocumentStatusLabels = {
-  A_CONTROLER: 'à contrôler',
-  ACCEPTE: 'Accept',
-  REJETE: 'Rejet',
+  A_CONTROLER: 'À contrôler',
+  ACCEPTE: 'Accepté',
+  REJETE: 'Rejeté',
 }
 
 function formatDate(value) {
@@ -68,6 +68,9 @@ function RegularizationPanel({ request, currentUser, onClose, onNavigate, onRequ
   const [signatureAvailable, setSignatureAvailable] = useState(null)
   const [signatureDataUrl, setSignatureDataUrl] = useState('')
   const [printingEntryId, setPrintingEntryId] = useState('')
+
+  const isEmployeeMode = currentUser?.activeProfile === 'employee'
+  const isValidatorMode = !isEmployeeMode
 
   const isAccountant = currentUser.role === 'COMPTABLE'
     || (currentUser.role === 'ADJOINT_COMPTABLE' && request.requesterRole === 'COMPTABLE')
@@ -270,7 +273,7 @@ function RegularizationPanel({ request, currentUser, onClose, onNavigate, onRequ
         && visas.some((visa) => visa.type === 'CAISSE')
     }
     if (type === 'DIRECTION') {
-      return !isBeneficiary && (
+      return isValidatorMode && !isBeneficiary && (
         request.validatorN2Id === currentUser.id
         || (request.validatorN2Id == null
           && request.validatorN1Id === currentUser.id
@@ -281,7 +284,7 @@ function RegularizationPanel({ request, currentUser, onClose, onNavigate, onRequ
   }
 
   if (isLoading) {
-    return <section className="regularization-panel content-page"><p role="status">Chargement de la régularisation&</p></section>
+    return <section className="regularization-panel content-page"><p role="status">Chargement de la régularisation…</p></section>
   }
 
   if (!summary || !sourceVoucher) {
@@ -292,7 +295,7 @@ function RegularizationPanel({ request, currentUser, onClose, onNavigate, onRequ
           <button type="button" onClick={onClose}>Retour aux demandes</button>
         </header>
         {error && <p className="regularization-message is-error" role="alert">{error}</p>}
-        <button type="button" onClick={loadRegularization}>Ressayer</button>
+        <button type="button" onClick={loadRegularization}>Réessayer</button>
       </section>
     )
   }
@@ -335,7 +338,7 @@ function RegularizationPanel({ request, currentUser, onClose, onNavigate, onRequ
             <h2>Justificatifs de dépenses</h2>
             <p>{documents.length === 0
               ? 'Aucune pièce déposée pour cette mission.'
-              : `${documents.length} pièce${documents.length > 1 ? 's' : ''}  ${documents.filter((document) => document.status === 'A_CONTROLER').length} à contrôler`}</p>
+              : `${documents.length} pièce${documents.length > 1 ? 's' : ''} · ${documents.filter((document) => document.status === 'A_CONTROLER').length} à contrôler`}</p>
           </div>
           <button
             type="button"
@@ -350,8 +353,8 @@ function RegularizationPanel({ request, currentUser, onClose, onNavigate, onRequ
             {documents.map((document) => (
               <li key={document.id}>
                 <div>
-                  <strong>{document.documentType}  {document.fileName}</strong>
-                  <span>{formatAmount(document.amount)}  pièce du {formatDate(document.documentDate)}</span>
+                  <strong>{document.documentType} · {document.fileName}</strong>
+                  <span>{formatAmount(document.amount)} · pièce du {formatDate(document.documentDate)}</span>
                   {document.rejectionReason && <span className="regularization-document-rejection">{document.rejectionReason}</span>}
                 </div>
                 <a
@@ -392,7 +395,7 @@ function RegularizationPanel({ request, currentUser, onClose, onNavigate, onRequ
           <form className="regularization-form" onSubmit={handleIssueEntryVoucher}>
             <div className="regularization-form-grid">
               <label>
-                Montant retourn (FCFA)
+                Montant retourné (FCFA)
                 <input
                   type="number"
                   required
@@ -448,12 +451,12 @@ function RegularizationPanel({ request, currentUser, onClose, onNavigate, onRequ
                     <option value="">Choisir une autorisation correspondant au montant</option>
                     {availableAuthorizations.map((authorization) => (
                       <option key={authorization.id} value={authorization.id}>
-                        {formatAmount(authorization.authorizedAmount)}  {authorization.authorizedByName}  {formatTimestamp(authorization.authorizedAt)}
+                        {formatAmount(authorization.authorizedAmount)} · {authorization.authorizedByName} · {formatTimestamp(authorization.authorizedAt)}
                       </option>
                     ))}
                   </select>
                   {availableAuthorizations.length === 0 && (
-                    <small>Le DG doit dabord autoriser ce montant. Une autorisation ne peut servir quune fois.</small>
+                    <small>Le DG doit d'abord autoriser ce montant. Une autorisation ne peut servir qu'une fois.</small>
                   )}
                 </label>
               )}
@@ -538,7 +541,7 @@ function RegularizationPanel({ request, currentUser, onClose, onNavigate, onRequ
                       </label>
                       <div className="regularization-actions">
                         <button type="submit" disabled={isSaving || signatureAvailable === null}>
-                          {isSaving ? 'Visa&' : 'Confirmer le visa'}
+                          {isSaving ? 'Visa…' : 'Confirmer le visa'}
                         </button>
                         <button type="button" disabled={isSaving} onClick={() => setVisaForm(null)}>Annuler</button>
                       </div>
@@ -557,7 +560,7 @@ function RegularizationPanel({ request, currentUser, onClose, onNavigate, onRequ
                   )}
 
                   <div className={`regularization-entry-paper ${printingEntryId === voucher.id ? 'is-printing' : ''}`}>
-                    <header><strong>DIGIN FACTORY</strong><h2>BON DE CAISSE  ENTRE</h2><b>{voucher.voucherNumber}</b></header>
+                    <header><strong>DIGIN FACTORY</strong><h2>BON DE CAISSE · ENTRÉE</h2><b>{voucher.voucherNumber}</b></header>
                     <p><span>Date du retour</span><strong>{formatDate(voucher.returnedOn)}</strong></p>
                     <p><span>Bénéficiaire</span><strong>{voucher.beneficiaryName}</strong></p>
                     <p><span>Bon d’origine</span><strong>{voucher.sourceVoucherNumber}</strong></p>
@@ -592,7 +595,7 @@ function RegularizationPanel({ request, currentUser, onClose, onNavigate, onRequ
             <form className="regularization-form" onSubmit={handleAuthorizePartialReturn}>
               <div className="regularization-form-grid">
                 <label>
-                  Montant autoris (FCFA)
+                  Montant autorisé (FCFA)
                   <input
                     type="number"
                     required
@@ -604,7 +607,7 @@ function RegularizationPanel({ request, currentUser, onClose, onNavigate, onRequ
                   />
                 </label>
                 <label className="regularization-form-wide">
-                  Motif de lautorisation
+                  Motif de l’autorisation
                   <textarea
                     required
                     maxLength="1000"
@@ -641,7 +644,7 @@ function RegularizationPanel({ request, currentUser, onClose, onNavigate, onRequ
             <h2>Clôture</h2>
             <p>
               {balance !== 0
-                ? 'Le solde doit êêtre nul avant la clôture.'
+                ? 'Le solde doit être nul avant la clôture.'
                 : hasUnreviewedDocuments
                   ? 'Des justificatifs de dépenses attendent encore le contrôle comptable.'
                   : hasUnfinishedEntryVoucher
@@ -650,7 +653,7 @@ function RegularizationPanel({ request, currentUser, onClose, onNavigate, onRequ
             </p>
           </div>
           <button type="button" disabled={!canClose || isSaving} onClick={handleCloseRegularization}>
-            {isSaving ? 'Clôture&' : 'Clôturer la régularisation'}
+            {isSaving ? 'Clôture…' : 'Clôturer la régularisation'}
           </button>
         </section>
       )}
@@ -661,5 +664,3 @@ function RegularizationPanel({ request, currentUser, onClose, onNavigate, onRequ
 }
 
 export default RegularizationPanel
-
-

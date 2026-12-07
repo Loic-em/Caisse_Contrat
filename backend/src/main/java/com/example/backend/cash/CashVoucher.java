@@ -141,6 +141,9 @@ public class CashVoucher {
     public CashVoucherType getType() {
         return type;
     }
+    public void setType(CashVoucherType type) {
+        this.type = type;
+    }
 
     public CashRequest getRequest() {
         return request;

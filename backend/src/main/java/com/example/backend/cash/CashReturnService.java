@@ -233,6 +233,10 @@ public class CashReturnService {
             throw new IllegalArgumentException("Ce visa a déjà été apposé.");
         }
         requireEntryVisaPermission(actor, request, type);
+        if (type == CashVoucherVisaType.CAISSE
+                && !entryVisas.existsByEntryVoucherIdAndType(voucher.getId(), CashVoucherVisaType.DIRECTION)) {
+            throw new IllegalArgumentException("Le visa Caisse nécessite d'abord le visa Direction.");
+        }
         if (type == CashVoucherVisaType.BENEFICIAIRE
                 && (!entryVisas.existsByEntryVoucherIdAndType(voucher.getId(), CashVoucherVisaType.DIRECTION)
                         || !entryVisas.existsByEntryVoucherIdAndType(voucher.getId(), CashVoucherVisaType.CAISSE))) {
@@ -269,9 +273,9 @@ public class CashReturnService {
                 && request.getStatus() != CashRequestStatus.EN_REGULARISATION) {
             throw new IllegalArgumentException("La demande ne peut pas être régularisée à cette étape.");
         }
-        CashVoucher sourceVoucher = findLockedSourceVoucher(requestId);
-        BigDecimal balance = outstandingBalance(requestId, sourceVoucher);
-        if (amount.compareTo(balance) > 0) {
+         CashVoucher sourceVoucher = findLockedSourceVoucher(requestId);
+         BigDecimal balance = outstandingBalance(requestId, sourceVoucher);
+         if (amount.compareTo(balance) > 0) {
             throw new IllegalArgumentException(
                     "Le montant accepté dépasserait le solde restant à régulariser.");
         }

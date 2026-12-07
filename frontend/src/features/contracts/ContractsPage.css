@@ -474,3 +474,28 @@
 .contracts-missing-list span, .contracts-missing-list small { color: var(--color-muted); font-size: 10px; line-height: 1.45; }
 .contracts-missing-list button { min-width: 140px; min-height: 36px; padding: 0 13px; border-radius: 10px; font-size: 11px; font-weight: 650; box-shadow: 0 6px 14px rgb(0 55 110 / 16%); }
 @media (max-width: 560px) { .contracts-missing-list li { gap: 10px; } .contracts-missing-list li > div, .contracts-missing-list button { width: 100%; } }
+
+.contracts-heading-actions .contracts-danger-button,
+.contract-detail-actions .contracts-danger-button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid #efcccc;
+  border-radius: 10px;
+  color: #a13d44;
+  background: #fff5f5;
+  box-shadow: none;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.contracts-danger-button:hover:not(:disabled) {
+  border-color: #dfa8ac;
+  background: #ffebeb;
+}
+
+.contracts-danger-button:disabled {
+  cursor: wait;
+  opacity: .6;
+}

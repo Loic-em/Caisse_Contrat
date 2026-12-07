@@ -1,6 +1,9 @@
 package com.example.backend.accounts;
 
 public enum AccountStatus {
+    PENDING,
     ACTIVE,
-    DISABLED
+    REJECTED,
+    DISABLED,
+    ARCHIVED
 }

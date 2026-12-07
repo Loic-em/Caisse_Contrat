@@ -19,7 +19,7 @@ public class CashRegularizationScheduler {
         requests.regularizeExpiredRequests();
     }
 
-    @Scheduled(cron = "0 0 1 * * *", zone = "Africa/Abidjan")
+    @Scheduled(cron = "0 */5 * * * *", zone = "Africa/Abidjan")
     public void regularizeAtMissionEnd() {
         requests.regularizeExpiredRequests();
     }

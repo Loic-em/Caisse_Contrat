@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => {
       host: '127.0.0.1',
       proxy: {
         '/api': {
-          target: env.VITE_BACKEND_URL || 'http://localhost:8081',
+          target: env.VITE_BACKEND_URL || 'http://127.0.0.1:8081',
           changeOrigin: true,
         },
       },

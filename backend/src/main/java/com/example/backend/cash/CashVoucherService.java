@@ -9,6 +9,7 @@ import com.example.backend.security.UserSignature;
 import com.example.backend.security.UserSignatureRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -79,15 +80,15 @@ public class CashVoucherService {
     }
 
     @Transactional
-    public CashVoucherResponse issue(UUID requestId, String reason, String actorEmail) {
+    public CashVoucherResponse issue(UUID requestId, String reason, CashVoucherType type, String actorEmail) {
         UserAccount actor = findActiveAccount(actorEmail);
         CashRequest request = findRequest(requestId);
         requireAccountingPermission(actor, request);
-        if (reason == null || reason.isBlank()) {
-            throw new IllegalArgumentException("Le motif du bon est obligatoire.");
+        if (reason == null || reason.isBlank() || reason.trim().length() > 1000) {
+            throw new IllegalArgumentException("Le motif du bon est obligatoire et limité à 1 000 caractères.");
         }
-        if (reason.trim().length() > 1000) {
-            throw new IllegalArgumentException("Le motif du bon ne peut pas dépasser 1 000 caractères.");
+        if (type != null && type != CashVoucherType.SORTIE) {
+            throw new IllegalArgumentException("Seul un bon de sortie peut être émis à cette étape.");
         }
         if (request.getStatus() != CashRequestStatus.MONTANT_ARRETE) {
             throw new IllegalArgumentException("Le bon ne peut être émis qu’après l’arrêt du montant définitif.");
@@ -101,19 +102,17 @@ public class CashVoucherService {
         if (vouchers.count() == 0) {
             sequence.setInitialNumber(parseFirstVoucherNumber());
         }
-        long number = sequence.reserveNextNumber();
-        String voucherNumber = String.format(java.util.Locale.ROOT, "%06d", number);
+        String number = String.format(Locale.ROOT, "%06d", sequence.reserveNextNumber());
         Instant now = clock.instant();
-
+        CashRequestStatus previousStatus = request.getStatus();
         CashVoucher voucher = new CashVoucher(
                 UUID.randomUUID(),
-                voucherNumber,
+                number,
                 request,
                 actor,
                 reason,
                 now,
                 FrenchAmountInWords.format(request.getFinalAmount()));
-        CashRequestStatus previousStatus = request.getStatus();
         request.markVoucherIssued(now);
         vouchers.save(voucher);
         events.save(new CashRequestEvent(
@@ -126,19 +125,6 @@ public class CashVoucherService {
                 reason.trim(),
                 now));
         return CashVoucherResponse.from(voucher);
-    }
-
-    private long parseFirstVoucherNumber() {
-        try {
-            long number = Long.parseLong(firstVoucherNumber);
-            if (number <= 0) {
-                throw new NumberFormatException("Le numéro doit être supérieur à zéro.");
-            }
-            return number;
-        } catch (NumberFormatException exception) {
-            throw new IllegalStateException(
-                    "APP_CASH_VOUCHER_FIRST_NUMBER doit être un entier positif.", exception);
-        }
     }
 
     @Transactional(readOnly = true)
@@ -184,7 +170,7 @@ public class CashVoucherService {
                     HttpStatus.FORBIDDEN, "Une même personne ne peut pas apposer plusieurs visas sur ce bon.");
         }
         Instant now = clock.instant();
-        requireRecentReauthentication(actor, reauthenticatedAt, now);
+        requireRecentReauthentication(reauthenticatedAt, now);
         UserSignature signature = signatures.findById(actor.getId())
                 .orElseThrow(() -> new IllegalArgumentException("Enregistrez votre signature avant de viser le bon."));
         CashVoucherVisa visa = new CashVoucherVisa(
@@ -221,8 +207,7 @@ public class CashVoucherService {
         CashVoucher voucher = vouchers.lockByRequestId(requestId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Aucun bon n’a été émis pour cette demande."));
-        if (request.getStatus() != CashRequestStatus.BON_EMIS
-                || voucher.getStatus() != CashVoucherStatus.EMIS) {
+        if (request.getStatus() != CashRequestStatus.BON_EMIS || voucher.getStatus() != CashVoucherStatus.EMIS) {
             throw new IllegalArgumentException("Ce bon n’est pas disponible pour un décaissement.");
         }
         for (CashVoucherVisaType required : CashVoucherVisaType.values()) {
@@ -249,9 +234,21 @@ public class CashVoucherService {
         return CashVoucherResponse.from(voucher);
     }
 
+    private long parseFirstVoucherNumber() {
+        try {
+            long number = Long.parseLong(firstVoucherNumber);
+            if (number <= 0) {
+                throw new NumberFormatException("Le numéro doit être supérieur à zéro.");
+            }
+            return number;
+        } catch (NumberFormatException exception) {
+            throw new IllegalStateException("APP_CASH_VOUCHER_FIRST_NUMBER doit être un entier positif.", exception);
+        }
+    }
+
     private void requireVisaPermission(UserAccount actor, CashRequest request, CashVoucherVisaType type) {
-        if (request.getRequester() == null) {
-            throw new IllegalArgumentException("Le bénéficiaire du bon n’est pas défini.");
+        if (type == null || request.getRequester() == null) {
+            throw new IllegalArgumentException("Le type de visa et le bénéficiaire du bon sont obligatoires.");
         }
         boolean isRequester = request.getRequester().getId().equals(actor.getId());
         boolean allowed = switch (type) {
@@ -273,21 +270,22 @@ public class CashVoucherService {
         }
     }
 
-    private void requireRecentReauthentication(UserAccount actor, Instant reauthenticatedAt, Instant now) {
+    private void requireRecentReauthentication(Instant reauthenticatedAt, Instant now) {
+        if (visaReauthenticationMinutes < 1 || visaReauthenticationMinutes > 60) {
+            throw new IllegalStateException("APP_CASH_VISA_REAUTH_MINUTES doit être compris entre 1 et 60.");
+        }
         if (reauthenticatedAt == null
                 || reauthenticatedAt.isAfter(now)
                 || reauthenticatedAt.isBefore(now.minusSeconds(visaReauthenticationMinutes * 60L))) {
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED, "Confirmez à nouveau votre identité avant d’apposer le visa.");
         }
-        if (visaReauthenticationMinutes < 1 || visaReauthenticationMinutes > 60) {
-            throw new IllegalStateException("APP_CASH_VISA_REAUTH_MINUTES doit être compris entre 1 et 60.");
-        }
     }
 
     private void requireAccountingPermissionForDisbursement(UserAccount actor, CashRequest request) {
         if (request.getRequester() == null || request.getRequester().getId().equals(actor.getId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Le bénéficiaire ne peut pas enregistrer son propre décaissement.");
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Le bénéficiaire ne peut pas enregistrer son propre décaissement.");
         }
         AccountRole requesterRole = request.getRequester().getRole();
         boolean permitted = actor.getRole() == AccountRole.COMPTABLE
@@ -317,7 +315,8 @@ public class CashVoucherService {
             throw new IllegalArgumentException("Seule une demande au montant arrêté peut recevoir un bon.");
         }
         if (request.getRequester() == null || request.getRequester().getId().equals(actor.getId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Vous ne pouvez pas émettre le bon de votre propre demande.");
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Vous ne pouvez pas émettre le bon de votre propre demande.");
         }
         AccountRole requesterRole = request.getRequester().getRole();
         boolean permitted = actor.getRole() == AccountRole.COMPTABLE

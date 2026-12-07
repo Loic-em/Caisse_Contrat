@@ -1,0 +1,280 @@
+/* Conteneur principal */
+.content-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-bottom: 32px;
+}
+
+/* En-tête de la page */
+.page-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.eyebrow {
+  margin: 0 0 4px 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #0284c7;
+}
+
+.page-heading h1 {
+  margin: 0 0 6px 0;
+  font-size: 1.6rem;
+  font-weight: 500;
+  color: #0f172a;
+}
+
+.page-description {
+  margin: 0;
+  font-size: 0.92rem;
+  color: #64748b;
+  max-width: 720px;
+  line-height: 1.5;
+}
+
+/* Alertes et chargement */
+.work-alert {
+  padding: 12px 16px;
+  background-color: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+/* Barre de filtres et boutons d'export */
+.work-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px;
+  background-color: #ffffff;
+  padding: 16px 20px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.work-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #475569;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.work-filters input[type="date"],
+.work-filters select {
+  padding: 8px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.88rem;
+  color: #0f172a;
+  background-color: #f8fafc;
+  min-width: 150px;
+  outline: none;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.work-filters input[type="date"]:focus,
+.work-filters select:focus {
+  border-color: #0284c7;
+  background-color: #ffffff;
+}
+
+.work-filters button {
+  padding: 9px 16px;
+  border-radius: 8px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  border: 1px solid transparent;
+}
+
+/* Bouton Exporter en CSV (action principale) */
+.work-filters button:first-of-type {
+  margin-left: auto;
+  background-color: #0284c7;
+  color: #ffffff;
+}
+
+.work-filters button:first-of-type:hover {
+  background-color: #0369a1;
+}
+
+/* Bouton Imprimer (action secondaire) */
+.work-filters button:last-of-type {
+  background-color: #f1f5f9;
+  color: #334155;
+  border-color: #cbd5e1;
+}
+
+.work-filters button:last-of-type:hover {
+  background-color: #e2e8f0;
+  color: #0f172a;
+}
+
+/* Grille des 4 indicateurs clés (KPIs) */
+.work-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.work-kpi {
+  background-color: #ffffff;
+  padding: 20px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid #0284c7;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.work-kpi:nth-child(2) {
+  border-left-color: #6366f1;
+}
+
+.work-kpi:nth-child(3) {
+  border-left-color: #f59e0b;
+}
+
+.work-kpi:nth-child(4) {
+  border-left-color: #10b981;
+}
+
+.work-kpi span {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #64748b;
+  line-height: 1.3;
+}
+
+.work-kpi strong {
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Grille des graphiques en barres */
+.work-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 20px;
+}
+
+.work-card {
+  background-color: #ffffff;
+  padding: 22px 24px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.work-card h2 {
+  margin: 0 0 4px 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #0f172a;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+/* Ligne individuelle d'une barre de progression */
+.work-bar {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.work-bar span {
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: #334155;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.work-bar strong {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Barre visuelle pleine largeur sous le libellé */
+.work-bar i {
+  grid-column: 1 / -1;
+  display: block;
+  height: 8px;
+  background: linear-gradient(90deg, #0284c7 0%, #38bdf8 100%);
+  border-radius: 999px;
+  min-width: 4px;
+  transition: width 0.35s ease;
+}
+
+/* Note d'information en bas de page */
+.work-note {
+  margin: 0;
+  padding: 12px 16px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+/* Responsive mobile */
+@media (max-width: 768px) {
+  .work-filters button:first-of-type {
+    margin-left: 0;
+  }
+
+  .work-filters input[type="date"],
+  .work-filters select,
+  .work-filters button {
+    width: 100%;
+  }
+}
+
+/* Style dédié à l'impression (bouton Imprimer) */
+@media print {
+  .sidebar,
+  .topbar,
+  .work-filters {
+    display: none !important;
+  }
+
+  .work-kpi,
+  .work-card {
+    box-shadow: none;
+    border: 1px solid #cbd5e1;
+    break-inside: avoid;
+  }
+
+  .work-bar i {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

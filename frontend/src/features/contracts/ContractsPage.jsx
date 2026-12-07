@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   createContract,
+  archiveContract,
   getContract,
   getContractDocumentAvailability,
   getContractDocuments,
   getContractEmployees,
   getContractHistory,
   getContracts,
-  getContractSupervisors,
   updateContract,
   uploadContractDocument,
 } from './contractsApi'
@@ -19,7 +19,7 @@ const statusLabels = {
   BROUILLON: 'Brouillon',
   ACTIF: 'Actif',
   A_RENOUVELER: 'À renouveler',
-  TERMINE: 'Termin',
+  TERMINE: 'Terminé',
   ROMPU: 'Rompu',
 }
 const dateFormatter = new Intl.DateTimeFormat('fr-FR')
@@ -36,29 +36,22 @@ function emptyForm() {
     endDate: '',
     jobTitle: '',
     department: '',
-    supervisorId: '',
     probationPeriod: '',
-    workplace: '',
     baseSalaryAmount: '',
     monthlyBonusAmount: '',
-    bonusDetails: '',
-    otherBenefits: '',
-    internalNotes: '',
   }
 }
 
 function canEditContract(user, contract) {
-  if (!contract) return false
-  if (user.role === 'COMPTABLE') return contract.employeeId !== user.id
-  return user.role === 'DIRECTEUR_GENERAL'
-    && ['COMPTABLE', 'ADJOINT_COMPTABLE'].includes(contract.employeeRole)
+  return Boolean(contract)
+    && user.role === 'COMPTABLE'
+    && contract.employeeId !== user.id
 }
 
 function ContractsPage({ currentUser, onNavigate }) {
-  const canManage = ['COMPTABLE', 'DIRECTEUR_GENERAL'].includes(currentUser.role)
+  const canManage = currentUser.role === 'COMPTABLE'
   const [contracts, setContracts] = useState([])
   const [employees, setEmployees] = useState([])
-  const [supervisors, setSupervisors] = useState([])
   const [selectedContract, setSelectedContract] = useState(null)
   const [documents, setDocuments] = useState([])
   const [history, setHistory] = useState([])
@@ -84,13 +77,11 @@ function ContractsPage({ currentUser, onNavigate }) {
       const results = await Promise.all([
         getContracts(),
         canManage ? getContractEmployees() : Promise.resolve([]),
-        canManage ? getContractSupervisors() : Promise.resolve([]),
         canManage ? getContractDocumentAvailability() : Promise.resolve({ uploadsEnabled: false }),
       ])
       setContracts(results[0])
       setEmployees(results[1])
-      setSupervisors(results[2])
-      setUploadsEnabled(results[3].uploadsEnabled)
+      setUploadsEnabled(results[2].uploadsEnabled)
       setSelectedContract((current) => results[0].find((item) => item.id === current?.id) || null)
     } catch (loadError) {
       setError(loadError.message)
@@ -104,14 +95,12 @@ function ContractsPage({ currentUser, onNavigate }) {
     Promise.all([
       getContracts(),
       canManage ? getContractEmployees() : Promise.resolve([]),
-      canManage ? getContractSupervisors() : Promise.resolve([]),
       canManage ? getContractDocumentAvailability() : Promise.resolve({ uploadsEnabled: false }),
     ])
-      .then(([loadedContracts, loadedEmployees, loadedSupervisors, availability]) => {
+      .then(([loadedContracts, loadedEmployees, availability]) => {
         if (!isMounted) return
         setContracts(loadedContracts)
         setEmployees(loadedEmployees)
-        setSupervisors(loadedSupervisors)
         setUploadsEnabled(availability.uploadsEnabled)
         if (!canManage && loadedContracts.length > 0
           && loadedContracts.every((contract) => contract.employeeId === currentUser.id)) {
@@ -125,7 +114,7 @@ function ContractsPage({ currentUser, onNavigate }) {
         if (isMounted) setIsLoading(false)
       })
     return () => { isMounted = false }
-  }, [canManage])
+  }, [canManage, currentUser.id])
 
   async function selectContract(contract) {
     setSelectedContract(contract)
@@ -156,12 +145,17 @@ function ContractsPage({ currentUser, onNavigate }) {
       employeeId: employee?.id || '',
       department: employee?.department || '',
       jobTitle: employee?.jobTitle || '',
-      supervisorId: employee?.managerN1Id || '',
     })
     setIsCreating(true)
     setIsEditing(false)
     setError('')
     setSuccess('')
+    setTimeout(() => {
+    const formElement = document.getElementById('contract-form');
+    if (formElement) {
+      formElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, 100);
   }
 
   function beginEdit() {
@@ -173,14 +167,9 @@ function ContractsPage({ currentUser, onNavigate }) {
       endDate: selectedContract.endDate || '',
       jobTitle: selectedContract.jobTitle,
       department: selectedContract.department,
-      supervisorId: selectedContract.supervisorId,
       probationPeriod: selectedContract.probationPeriod || '',
-      workplace: selectedContract.workplace || '',
       baseSalaryAmount: selectedContract.baseSalaryAmount?.toString() || '',
       monthlyBonusAmount: selectedContract.monthlyBonusAmount?.toString() || '',
-      bonusDetails: selectedContract.bonusDetails || '',
-      otherBenefits: selectedContract.otherBenefits || '',
-      internalNotes: selectedContract.internalNotes || '',
     })
     setIsEditing(true)
     setIsCreating(false)
@@ -197,7 +186,6 @@ function ContractsPage({ currentUser, onNavigate }) {
       employeeId,
       department: employee?.department || current.department,
       jobTitle: employee?.jobTitle || current.jobTitle,
-      supervisorId: employee?.managerN1Id || '',
     }))
   }
 
@@ -211,10 +199,6 @@ function ContractsPage({ currentUser, onNavigate }) {
       endDate: form.type === 'CDI' ? null : form.endDate || null,
       baseSalaryAmount: form.baseSalaryAmount === '' ? null : Number(form.baseSalaryAmount),
       monthlyBonusAmount: form.monthlyBonusAmount === '' ? null : Number(form.monthlyBonusAmount),
-      supervisorId: form.supervisorId || null,
-      bonusDetails: form.bonusDetails || null,
-      otherBenefits: form.otherBenefits || null,
-      internalNotes: form.internalNotes || null,
     }
     try {
       const saved = isCreating
@@ -244,10 +228,30 @@ function ContractsPage({ currentUser, onNavigate }) {
       await uploadContractDocument(selectedContract.id, file)
       await selectContract(selectedContract)
       await loadPage()
-      setSuccess('Le PDF sign a t ajout comme nouvelle version.')
+      setSuccess('Le PDF signé a été ajouté comme nouvelle version.')
       formElement?.reset?.()
     } catch (uploadError) {
       setError(uploadError.message)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function archiveSelectedContract() {
+    if (!selectedContract || !canEditContract(currentUser, selectedContract)) return
+    if (!window.confirm(`Archiver le contrat de ${selectedContract.employeeName} ? Le contrat et ses documents seront conservés dans l’historique.`)) return
+    setIsSaving(true)
+    setError('')
+    setSuccess('')
+    try {
+      await archiveContract(selectedContract.id)
+      setSelectedContract(null)
+      setDocuments([])
+      setHistory([])
+      await loadPage()
+      setSuccess('Contrat archivé ; son historique et ses documents sont conservés.')
+    } catch (archiveError) {
+      setError(archiveError.message)
     } finally {
       setIsSaving(false)
     }
@@ -261,7 +265,7 @@ function ContractsPage({ currentUser, onNavigate }) {
   }), [contracts, filter])
 
   if (isLoading) {
-    return <section className="content-page"><p role="status">Chargement des contrats&</p></section>
+    return <section className="content-page"><p role="status">Chargement des contrats</p></section>
   }
 
   return (
@@ -271,9 +275,9 @@ function ContractsPage({ currentUser, onNavigate }) {
           <p className="eyebrow">RESSOURCES HUMAINES</p>
           <h1>Contrats de travail</h1>
           <p>{canManage
-            ? 'Consultez et grez les contrats de travail de lquipe.'
+            ? 'Consultez et gérez les contrats de travail de l’équipe.'
             : canViewAllContracts
-              ? 'Consultez les contrats des collaborateurs dont vous tes responsable.'
+              ? 'Consultez les contrats des collaborateurs dont vous êtes responsable.'
               : 'Votre contrat de travail et ses documents signés sont regroupés ici.'}</p>
         </div>
         <div className="contracts-heading-actions">
@@ -281,7 +285,6 @@ function ContractsPage({ currentUser, onNavigate }) {
             Retour
           </PageBackButton>
           <button type="button" className="contracts-secondary-button" onClick={loadPage}>Actualiser</button>
-          {canManage && <button type="button" onClick={beginCreate}>Nouveau contrat</button>}
         </div>
       </header>
 
@@ -310,7 +313,7 @@ function ContractsPage({ currentUser, onNavigate }) {
                 <li key={employee.id}>
                   <div>
                     <strong>{employee.firstName} {employee.lastName}</strong>
-                    <span>{employee.jobTitle || 'Poste non renseign'}  {employee.department || 'Service non renseign'}</span>
+                    <span>{employee.jobTitle || 'Poste non renseigné'} · {employee.department || 'Service non renseigné'}</span>
                     <small>Identifiant : {employee.employeeId}</small>
                   </div>
                   <button type="button" onClick={() => beginCreate(employee.id)} disabled={isSaving}>
@@ -324,16 +327,16 @@ function ContractsPage({ currentUser, onNavigate }) {
       )}
 
       {(isCreating || isEditing) && (
-        <form className="contract-form" onSubmit={submitContract}>
+        <form id="contract-form" onSubmit={submitContract}>
           <div className="contract-form-heading">
             <h2>{isCreating ? 'Créer un contrat brouillon' : 'Modifier le contrat'}</h2>
             <button type="button" className="contracts-secondary-button" onClick={() => { setIsCreating(false); setIsEditing(false) }}>
-              Retour  la liste
+              Retour à la liste
             </button>
           </div>
           {isCreating ? (
             <label>
-              Employ
+              Employé
               <select required value={form.employeeId} onChange={(event) => chooseEmployee(event.target.value)}>
                 <option value="">Sélectionner un employé</option>
                 {employees.map((employee) => (
@@ -351,7 +354,7 @@ function ContractsPage({ currentUser, onNavigate }) {
             </select>
           </label>
           <label>
-            Date de dbut
+            Date de début
             <input required type="date" value={form.startDate} onChange={(event) => updateForm('startDate', event.target.value)} />
           </label>
           {form.type !== 'CDI' && (
@@ -369,21 +372,8 @@ function ContractsPage({ currentUser, onNavigate }) {
             <input required maxLength="160" value={form.department} onChange={(event) => updateForm('department', event.target.value)} />
           </label>
           <label>
-            Responsable
-            <select required value={form.supervisorId} onChange={(event) => updateForm('supervisorId', event.target.value)}>
-              <option value="">Sélectionner un responsable</option>
-              {supervisors.filter((employee) => employee.id !== form.employeeId).map((employee) => (
-                <option key={employee.id} value={employee.id}>{employee.firstName} {employee.lastName}</option>
-              ))}
-            </select>
-          </label>
-          <label>
             Période d’essai (durée et unité)
             <input maxLength="100" value={form.probationPeriod} onChange={(event) => updateForm('probationPeriod', event.target.value)} />
-          </label>
-          <label>
-            Lieu de travail
-            <input maxLength="200" value={form.workplace} onChange={(event) => updateForm('workplace', event.target.value)} />
           </label>
           <label>
             Rémunération de base mensuelle (FCFA)
@@ -396,16 +386,6 @@ function ContractsPage({ currentUser, onNavigate }) {
               onChange={(event) => updateForm('baseSalaryAmount', event.target.value)}
             />
           </label>
-          <label>
-            Total des primes fixes mensuelles (FCFA)
-            <input
-              min="0"
-              step="1"
-              type="number"
-              value={form.monthlyBonusAmount}
-              onChange={(event) => updateForm('monthlyBonusAmount', event.target.value)}
-            />
-          </label>
           <label className="contract-notes-field">
             Détail des primes fixes
             <textarea
@@ -415,20 +395,6 @@ function ContractsPage({ currentUser, onNavigate }) {
               onChange={(event) => updateForm('bonusDetails', event.target.value)}
               placeholder="Indiquer les primes incluses dans le total ci-dessus"
             />
-          </label>
-          <label className="contract-notes-field">
-            Indemnités et autres avantages
-            <textarea
-              maxLength="2000"
-              rows="2"
-              value={form.otherBenefits}
-              onChange={(event) => updateForm('otherBenefits', event.target.value)}
-              placeholder="Ex. transport, tlphone ou avantage en nature"
-            />
-          </label>
-          <label className="contract-notes-field">
-            Notes internes (visibles  la comptabilit et  la Direction)
-            <textarea maxLength="2000" rows="3" value={form.internalNotes} onChange={(event) => updateForm('internalNotes', event.target.value)} />
           </label>
           <button type="submit" disabled={isSaving}>{isSaving ? 'Enregistrement…' : 'Enregistrer le brouillon'}</button>
         </form>
@@ -490,11 +456,21 @@ function ContractsPage({ currentUser, onNavigate }) {
                   {canEditContract(currentUser, selectedContract) && (
                     <button type="button" className="contracts-secondary-button" onClick={beginEdit}>Modifier</button>
                   )}
+                    {canEditContract(currentUser, selectedContract) && (
+                      <button
+                        type="button"
+                        className="contracts-danger-button"
+                        disabled={isSaving}
+                        onClick={archiveSelectedContract}
+                      >
+                        {isSaving ? 'Archivage…' : 'Archiver le contrat'}
+                      </button>
+                    )}
                 </div>
               </header>
               <dl className="contract-facts">
-                <div><dt>Dbut</dt><dd>{formatDate(selectedContract.startDate)}</dd></div>
-                <div><dt>Fin</dt><dd>{formatDate(selectedContract.endDate)}</dd></div>
+                <div><dt>Date de début</dt><dd>{formatDate(selectedContract.startDate)}</dd></div>
+                <div><dt>Date de fin</dt><dd>{formatDate(selectedContract.endDate)}</dd></div>
                 <div><dt>Responsable</dt><dd>{selectedContract.supervisorName}</dd></div>
                 <div><dt>Période d’essai</dt><dd>{selectedContract.probationPeriod || '—'}</dd></div>
                 <div><dt>Lieu de travail</dt><dd>{selectedContract.workplace || ''}</dd></div>
@@ -526,8 +502,8 @@ function ContractsPage({ currentUser, onNavigate }) {
                 {canEditContract(currentUser, selectedContract) && (
                   <form className="contract-document-form" onSubmit={submitDocument}>
                     <label>
-                      Ajouter un document sign (PDF ou photo, 10 Mo maximum)
-                      <input name="contractDocument" required type="file" accepté="application/pdf,image/*,.pdf,.png,.jpg,.jpeg,.webp" disabled={!uploadsEnabled || isSaving} />
+                      Ajouter un document signé (PDF, 10 Mo maximum)
+                      <input name="contractDocument" accept="application/pdf,.pdf" required type="file" disabled={!uploadsEnabled || isSaving} />
                     </label>
                     <button type="submit" disabled={!uploadsEnabled || isSaving}>Ajouter une version</button>
                   </form>

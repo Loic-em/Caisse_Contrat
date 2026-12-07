@@ -947,8 +947,8 @@
 
 @media print {
   @page {
-    size: A4 landscape;
-    margin: 8mm;
+    size: A4 portrait;
+    margin: 10mm;
   }
 
   html,
@@ -1035,5 +1035,129 @@
   .voucher-print-signatures {
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+}
+
+.cash-progress-stepper {
+  display: flex;
+  min-width: 620px;
+  gap: 0;
+  margin: 4px 0 12px;
+  padding: 9px 5px 5px;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.cash-progress-step {
+  position: relative;
+  display: grid;
+  min-width: 100px;
+  flex: 1 0 100px;
+  justify-items: center;
+  gap: 7px;
+  color: var(--color-muted);
+  text-align: center;
+}
+
+.cash-progress-step:not(:first-child)::before {
+  position: absolute;
+  top: 13px;
+  right: 50%;
+  left: -50%;
+  height: 2px;
+  background: var(--color-line-strong);
+  content: "";
+}
+
+.cash-progress-marker,
+.cash-voucher-step-marker {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 27px;
+  height: 27px;
+  place-items: center;
+  border: 2px solid var(--color-line-strong);
+  border-radius: 50%;
+  color: var(--color-muted);
+  background: var(--color-surface, #fff);
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.cash-progress-label {
+  max-width: 100px;
+  font-size: 9px;
+  line-height: 1.3;
+}
+
+.cash-progress-step.is-complete {
+  color: var(--color-brand-blue);
+}
+
+.cash-progress-step.is-complete .cash-progress-marker {
+  border-color: var(--color-brand-blue);
+  color: #fff;
+  background: var(--color-brand-blue);
+}
+
+.cash-progress-step.is-complete:not(:first-child)::before {
+  background: var(--color-brand-blue);
+}
+
+.cash-progress-step.is-current {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+.cash-progress-step.is-current .cash-progress-marker {
+  border-color: var(--color-brand-blue);
+  color: var(--color-brand-blue);
+  box-shadow: 0 0 0 4px rgb(0 103 168 / 11%);
+}
+
+.cash-progress-step.has-error,
+.cash-progress-step.has-error .cash-progress-marker {
+  color: #a13d44;
+}
+
+.cash-progress-step.has-error .cash-progress-marker {
+  border-color: #bd5a60;
+  background: #fff2f2;
+  box-shadow: 0 0 0 4px rgb(189 90 96 / 10%);
+}
+
+.cash-progress-stepper.is-stopped .cash-progress-step.is-current .cash-progress-marker {
+  border-color: #8d929a;
+  color: #fff;
+  background: #8d929a;
+  box-shadow: none;
+}
+
+.cash-voucher-visa {
+  position: relative;
+  padding-top: 37px;
+}
+
+.cash-voucher-step-marker {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 25px;
+  height: 25px;
+  transform: translateX(-50%);
+  background: var(--color-surface, #fff);
+}
+
+.cash-voucher-visa.is-signed .cash-voucher-step-marker {
+  border-color: var(--color-brand-blue);
+  color: #fff;
+  background: var(--color-brand-blue);
+}
+
+@media (max-width: 640px) {
+  .cash-progress-stepper {
+    margin-right: -6px;
+    margin-left: -6px;
   }
 }

@@ -39,9 +39,6 @@ public class CashRequest {
     @Column(nullable = false, length = 80)
     private String category;
 
-    @Column(name = "estimated_amount", nullable = false, precision = 19, scale = 2)
-    private BigDecimal estimatedAmount;
-
     @Column(name = "attachment_name", length = 255)
     private String attachmentName;
 
@@ -123,12 +120,11 @@ public class CashRequest {
             LocalDate startDate,
             LocalDate endDate,
             String category,
-            BigDecimal estimatedAmount,
             String attachmentName,
             UserAccount requester,
             Instant createdAt,
             Instant updatedAt) {
-        this(id, subject, location, startDate, endDate, category, estimatedAmount,
+        this(id, subject, location, startDate, endDate, category,
                 attachmentName, null, null, null, null, requester, createdAt, updatedAt);
     }
 
@@ -139,7 +135,6 @@ public class CashRequest {
             LocalDate startDate,
             LocalDate endDate,
             String category,
-            BigDecimal estimatedAmount,
             String attachmentName,
             String missionPurpose,
             String missionReference,
@@ -148,7 +143,7 @@ public class CashRequest {
             UserAccount requester,
             Instant createdAt,
             Instant updatedAt) {
-        this(id, subject, location, startDate, endDate, category, estimatedAmount, attachmentName,
+        this(id, subject, location, startDate, endDate, category, attachmentName,
                 missionPurpose, missionReference, contactName, contactPhone, null, null, null,
                 requester, createdAt, updatedAt);
     }
@@ -160,7 +155,6 @@ public class CashRequest {
             LocalDate startDate,
             LocalDate endDate,
             String category,
-            BigDecimal estimatedAmount,
             String attachmentName,
             String missionPurpose,
             String missionReference,
@@ -176,7 +170,7 @@ public class CashRequest {
         this.requester = requester;
         this.status = CashRequestStatus.DRAFT;
         this.createdAt = createdAt;
-        updateDetails(subject, location, startDate, endDate, category, estimatedAmount,
+        updateDetails(subject, location, startDate, endDate, category,
                 attachmentName, missionPurpose, missionReference, contactName, contactPhone,
                 activityArea, activityDetails, clientPartner, updatedAt);
     }
@@ -187,7 +181,6 @@ public class CashRequest {
             LocalDate startDate,
             LocalDate endDate,
             String category,
-            BigDecimal estimatedAmount,
             String attachmentName,
             Instant updatedAt) {
         this.subject = normalizeRequired(subject, "L’objet de la mission");
@@ -198,10 +191,6 @@ public class CashRequest {
             throw new IllegalArgumentException("La date de fin doit être supérieure ou égale à la date de début.");
         }
         this.category = normalizeRequired(category, "La catégorie de dépense");
-        if (estimatedAmount == null || estimatedAmount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("Le montant estimé doit être supérieur à zéro.");
-        }
-        this.estimatedAmount = estimatedAmount;
         this.attachmentName = attachmentName == null || attachmentName.isBlank() ? null : attachmentName.trim();
         this.updatedAt = updatedAt;
     }
@@ -212,14 +201,13 @@ public class CashRequest {
             LocalDate startDate,
             LocalDate endDate,
             String category,
-            BigDecimal estimatedAmount,
             String attachmentName,
             String missionPurpose,
             String missionReference,
             String contactName,
             String contactPhone,
             Instant updatedAt) {
-        updateDetails(subject, location, startDate, endDate, category, estimatedAmount, attachmentName,
+        updateDetails(subject, location, startDate, endDate, category, attachmentName,
                 missionPurpose, missionReference, contactName, contactPhone, null, null, null, updatedAt);
     }
 
@@ -229,7 +217,6 @@ public class CashRequest {
             LocalDate startDate,
             LocalDate endDate,
             String category,
-            BigDecimal estimatedAmount,
             String attachmentName,
             String missionPurpose,
             String missionReference,
@@ -239,7 +226,7 @@ public class CashRequest {
             String activityDetails,
             String clientPartner,
             Instant updatedAt) {
-        updateDetails(subject, location, startDate, endDate, category, estimatedAmount, attachmentName, updatedAt);
+        updateDetails(subject, location, startDate, endDate, category, attachmentName, updatedAt);
         this.missionPurpose = normalizeOptional(missionPurpose, "Les details complementaires", 2000);
         this.missionReference = normalizeOptional(missionReference, "La reference de mission", 120);
         this.contactName = normalizeOptional(contactName, "Le contact sur place", 160);
@@ -259,7 +246,9 @@ public class CashRequest {
         if (requester == null || requester.getId().equals(managerN1.getId())) {
             throw new IllegalArgumentException("Le demandeur ne peut pas etre son propre valideur N+1.");
         }
-        if (managerN1.getRole() != AccountRole.DIRECTEUR_GENERAL && managerN2 == null) {
+        if (managerN1.getRole() != AccountRole.DIRECTEUR_GENERAL
+                && managerN1.getRole() != AccountRole.COMPTABLE
+                && managerN1.getRole() != AccountRole.ADJOINT_COMPTABLE && managerN2 == null) {
             throw new IllegalArgumentException("Le responsable N+2 du demandeur n'est pas defini.");
         }
         if (managerN2 != null && (managerN2.getId().equals(requester.getId())
@@ -281,7 +270,7 @@ public class CashRequest {
     public void approveN1(Instant at) {
         requireStatus(CashRequestStatus.SOUMISE);
         this.n1DecisionAt = at;
-        this.status = validatorN1.getRole() == AccountRole.DIRECTEUR_GENERAL
+        this.status = validatorN1.getRole() == AccountRole.DIRECTEUR_GENERAL || validatorN2 == null
                 ? CashRequestStatus.VALIDEE
                 : CashRequestStatus.VALIDEE_N1;
         this.updatedAt = at;
@@ -323,9 +312,6 @@ public class CashRequest {
         if (amount.stripTrailingZeros().scale() > 0) {
             throw new IllegalArgumentException("Le montant définitif doit être un nombre entier.");
         }
-        if (amount.compareTo(estimatedAmount) != 0 && (reason == null || reason.isBlank())) {
-            throw new IllegalArgumentException("Un motif est obligatoire lorsque le montant change.");
-        }
         this.finalAmount = amount;
         this.amountAdjustmentReason = reason == null || reason.isBlank() ? null : reason.trim();
         this.status = CashRequestStatus.MONTANT_ARRETE;
@@ -344,9 +330,9 @@ public class CashRequest {
         this.updatedAt = at;
     }
 
-public void markInRegularization(LocalDate today, Instant at) {
+    public void markInRegularization(LocalDate today, Instant at) {
         requireStatus(CashRequestStatus.DECAISSEE);
-        if (!endDate.isBefore(today)) {
+        if (endDate.isAfter(today)) {
             throw new IllegalArgumentException("La mission n'est pas encore terminée.");
         }
         this.status = CashRequestStatus.EN_REGULARISATION;
@@ -419,10 +405,6 @@ public void markInRegularization(LocalDate today, Instant at) {
 
     public String getCategory() {
         return category;
-    }
-
-    public BigDecimal getEstimatedAmount() {
-        return estimatedAmount;
     }
 
     public String getAttachmentName() {

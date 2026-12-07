@@ -41,6 +41,10 @@ public class ContractEvent {
         return actorId;
     }
 
+    public UUID getContractId() {
+        return contractId;
+    }
+
     public String getAction() {
         return action;
     }

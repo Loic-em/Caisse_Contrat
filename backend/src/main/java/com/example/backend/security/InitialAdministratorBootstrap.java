@@ -4,70 +4,78 @@ import com.example.backend.accounts.AccountRequest;
 import com.example.backend.accounts.AccountRole;
 import com.example.backend.accounts.AccountService;
 import com.example.backend.accounts.UserAccountRepository;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
+/**
+ * Garantit qu'un compte administrateur utilisable existe au démarrage.
+ *
+ * <p>Le mot de passe configuré est toujours chiffré (BCrypt) avant d'être stocké : le stocker en clair
+ * rend la connexion impossible, car Spring Security compare le mot de passe saisi à un hash BCrypt.
+ * Un administrateur existant n'est jamais supprimé.</p>
+ */
 @Component
 public class InitialAdministratorBootstrap implements ApplicationRunner {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(InitialAdministratorBootstrap.class);
-
-    private final AccountService accounts;
-    private final UserAccountRepository accountRepository;
+    private final AccountService accountService;
+    private final UserAccountRepository accounts;
     private final PasswordEncoder passwordEncoder;
-    private final String email;
-    private final String password;
+    private final String adminEmail;
+    private final String adminPassword;
+    private final boolean forcePasswordReset;
 
     public InitialAdministratorBootstrap(
-            AccountService accounts,
-            UserAccountRepository accountRepository,
+            AccountService accountService,
+            UserAccountRepository accounts,
             PasswordEncoder passwordEncoder,
-            @Value("${APP_BOOTSTRAP_ADMIN_EMAIL:}") String email,
-            @Value("${APP_BOOTSTRAP_ADMIN_PASSWORD:}") String password) {
+            @Value("${APP_BOOTSTRAP_ADMIN_EMAIL:}") String adminEmail,
+            @Value("${APP_BOOTSTRAP_ADMIN_PASSWORD:}") String adminPassword,
+            @Value("${APP_BOOTSTRAP_ADMIN_RESET_PASSWORD:false}") boolean forcePasswordReset) {
+        this.accountService = accountService;
         this.accounts = accounts;
-        this.accountRepository = accountRepository;
         this.passwordEncoder = passwordEncoder;
-        this.email = email.trim();
-        this.password = password;
+        this.adminEmail = adminEmail;
+        this.adminPassword = adminPassword;
+        this.forcePasswordReset = forcePasswordReset;
     }
 
     @Override
     public void run(ApplicationArguments args) {
-        if (email.isBlank() && password.isBlank()) {
-            if (!accountRepository.existsByRole(AccountRole.ADMINISTRATEUR)) {
-                LOGGER.warn("Aucun administrateur n’existe. Définissez APP_BOOTSTRAP_ADMIN_EMAIL et "
-                        + "APP_BOOTSTRAP_ADMIN_PASSWORD, puis redémarrez pour créer le premier compte.");
+        if (adminEmail.isBlank() && adminPassword.isBlank()) {
+            if (accounts.existsByRoleAndActiveTrue(AccountRole.ADMINISTRATEUR)) {
+                return;
             }
-            return;
+            throw new IllegalStateException(
+                    "Aucun administrateur actif n’existe. Définissez APP_BOOTSTRAP_ADMIN_EMAIL "
+                            + "et APP_BOOTSTRAP_ADMIN_PASSWORD dans backend/.env.");
         }
-        if (email.isBlank() || password.isBlank()) {
+        if (adminEmail.isBlank() || adminPassword.isBlank()) {
             throw new IllegalStateException(
                     "APP_BOOTSTRAP_ADMIN_EMAIL et APP_BOOTSTRAP_ADMIN_PASSWORD doivent être définis ensemble.");
         }
-        if (password.length() < 12) {
+        if (adminPassword.length() < 12) {
             throw new IllegalStateException("APP_BOOTSTRAP_ADMIN_PASSWORD doit contenir au moins 12 caractères.");
         }
-        if (accountRepository.existsByRole(AccountRole.ADMINISTRATEUR)) {
-            return;
-        }
 
-        accounts.createInitialAdministratorWithPassword(
-                new AccountRequest(
-                        "ADMIN-001",
-                        "Administrateur",
-                        "Initial",
-                        email,
-                        "Administration",
-                        "Administrateur système",
-                        AccountRole.ADMINISTRATEUR,
-                        null,
-                        null),
-                passwordEncoder.encode(password));
-        LOGGER.info("Le premier compte administrateur a été créé à partir de la configuration d’environnement.");
+        String normalizedEmail = adminEmail.trim().toLowerCase();
+
+        AccountRequest request = new AccountRequest(
+                "ADMIN",
+                "Admin",
+                "Digin",
+                normalizedEmail,
+                "Direction",
+                "Administrateur systeme",
+                AccountRole.ADMINISTRATEUR,
+                null,
+                null);
+
+        accountService.ensureInitialAdministrator(
+                request,
+                passwordEncoder.encode(adminPassword),
+                forcePasswordReset);
     }
 }

@@ -9,7 +9,14 @@ public interface EmploymentContractRepository extends JpaRepository<EmploymentCo
 
     List<EmploymentContract> findAllByOrderByUpdatedAtDesc();
 
+    List<EmploymentContract> findAllByArchivedAtIsNullOrderByUpdatedAtDesc();
+
     List<EmploymentContract> findAllByEmployeeIdOrderByUpdatedAtDesc(UUID employeeId);
+
+    List<EmploymentContract> findAllByEmployeeIdAndArchivedAtIsNullOrderByUpdatedAtDesc(UUID employeeId);
+
+    List<EmploymentContract> findAllByEmployee_IdInAndArchivedAtIsNullOrderByUpdatedAtDesc(
+            List<UUID> employeeIds);
 
     Optional<EmploymentContract> findByIdAndEmployeeId(UUID id, UUID employeeId);
 }

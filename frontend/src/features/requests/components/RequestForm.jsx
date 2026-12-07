@@ -15,7 +15,6 @@ const initialForm = {
   startDate: '',
   endDate: '',
   category: '',
-  estimatedAmount: '',
   activityArea: '',
   activityDetails: '',
   clientPartner: '',
@@ -70,12 +69,9 @@ const expenseCategories = [
   'Carburant',
   'Hébergement',
   'Restauration',
-  'Indemnités de mission',
-  'Communication',
   'Fournitures et matériel',
   'Péage et stationnement',
-  'Frais de représentation',
-]
+  'Autres frais',]
 
 function getInitialMissionDetails(location = '') {
   if (!location) return { city: '', customCity: '', place: '' }
@@ -111,7 +107,6 @@ function RequestForm({ onCancel, onCreated, requestToEdit }) {
     startDate: requestToEdit?.startDate ?? '',
     endDate: requestToEdit?.endDate ?? '',
     category: requestToEdit?.category ?? '',
-    estimatedAmount: requestToEdit?.estimatedAmount?.toString() ?? '',
     activityArea: requestToEdit?.activityArea ?? '',
     activityDetails: requestToEdit?.activityDetails ?? '',
     clientPartner: requestToEdit?.clientPartner ?? '',
@@ -174,7 +169,6 @@ function RequestForm({ onCancel, onCreated, requestToEdit }) {
       const payload = {
         ...form,
         location: formatMissionLocation(missionDetails),
-        estimatedAmount: Number(form.estimatedAmount),
       }
       const request = requestToEdit
         ? await updateCashRequest(requestToEdit.id, payload)
@@ -196,12 +190,12 @@ function RequestForm({ onCancel, onCreated, requestToEdit }) {
 
       <div className="request-form-heading">
         <p className="eyebrow">CAISSE · {requestToEdit ? 'MODIFICATION' : 'NOUVELLE DEMANDE'}</p>
-        <h1>{requestToEdit ? 'Modifier la demande' : 'Préparer une demande de fonds'}</h1>
-        <p>Renseignez les informations de votre mission pour en prévisualiser la demande.</p>
+        <h1>{requestToEdit ? 'Modifier la demande' : 'Préparer une demande de caisse'}</h1>
+        <p>Renseignez les informations de votre mission.</p>
       </div>
 
       <div className="request-form-notice" role="status">
-        Vérifiez les informations dans l’aperçu avant de créer la demande. Les justificatifs de dépenses se déposent après le décaissement depuis l’espace correspondant.
+        Vérifiez les informations dans l’aperçu avant de créer la demande.
       </div>
 
       <form className="request-form-card" onSubmit={handleSubmit}>
@@ -340,24 +334,6 @@ function RequestForm({ onCancel, onCreated, requestToEdit }) {
               </span>
             </label>
           )}
-
-          <label className="request-field">
-            <span>Estimation du montant <span className="required-mark">*</span></span>
-            <span className="request-input-wrap amount-input-wrap">
-              <input
-                inputMode="numeric"
-                min="1"
-                name="estimatedAmount"
-                onChange={updateField}
-                placeholder="Ex. 25000"
-                required
-                step="1"
-                type="number"
-                value={form.estimatedAmount}
-              />
-              <span className="currency-suffix">FCFA</span>
-            </span>
-          </label>
         </div>
 
         <div className="request-form-actions">

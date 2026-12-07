@@ -1,16 +1,18 @@
-export async function getNotifications(recipientEmail) {
-  const response = await fetch(`/api/notifications?recipientEmail=${encodeURIComponent(recipientEmail)}`)
-  if (!response.ok) throw new Error('Impossible de charger les notifications.')
-  return response.json()
+import { apiRequest } from '../api/http'
+
+// Les appels passent par apiRequest : cookies de session et jeton CSRF sont gérés au même endroit que le reste de l'application.
+export function getNotifications() {
+  return apiRequest('/api/notifications')
 }
 
-export async function getUnreadNotificationCount(recipientEmail) {
-  const response = await fetch(`/api/notifications/unread-count?recipientEmail=${encodeURIComponent(recipientEmail)}`)
-  if (!response.ok) throw new Error('Impossible de charger le compteur.')
-  return response.json()
+export function getUnreadNotificationCount() {
+  return apiRequest('/api/notifications/unread-count')
 }
 
 export async function markNotificationRead(id) {
-  const response = await fetch(`/api/notifications/${id}/read`, { method: 'POST' })
-  if (!response.ok) throw new Error('Impossible de marquer la notification.')
+  await apiRequest(`/api/notifications/${id}/read`, { method: 'POST' })
+}
+
+export async function markAllNotificationsRead() {
+  await apiRequest('/api/notifications/read-all', { method: 'POST' })
 }

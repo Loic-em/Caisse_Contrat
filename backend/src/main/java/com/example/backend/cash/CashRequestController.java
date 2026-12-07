@@ -111,7 +111,7 @@ public class CashRequestController {
             @Valid @RequestBody CashVoucherPayload payload,
             Authentication authentication,
             UriComponentsBuilder uriBuilder) {
-        CashVoucherResponse response = voucherService.issue(id, payload.reason(), authentication.getName());
+        CashVoucherResponse response = voucherService.issue(id, payload.reason(), payload.type(), authentication.getName());
         URI location = uriBuilder.path("/api/cash-requests/{id}/voucher").buildAndExpand(id).toUri();
         return ResponseEntity.created(location).body(response);
     }

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import ActivityPanel from '../components/ActivityPanel'
 import MetricCard from '../components/MetricCard'
 import QuickAccessPanel from '../components/QuickAccessPanel'
 import WelcomePanel from '../components/WelcomePanel'
@@ -9,6 +8,9 @@ import './OverviewPage.css'
 function OverviewPage({ onNavigate, currentUser }) {
   const [requests, setRequests] = useState(null)
   const [requestsError, setRequestsError] = useState('')
+
+  const isEmployeeMode = currentUser?.activeProfile === 'employee'
+  const isValidatorMode = !isEmployeeMode
 
   useEffect(() => {
     const controller = new AbortController()
@@ -24,18 +26,30 @@ function OverviewPage({ onNavigate, currentUser }) {
     return () => controller.abort()
   }, [])
 
+  // En mode Employé (N+1/N+2), on ne compte que ses propres demandes.
+  const scopedRequests = requests
+    ? (isEmployeeMode
+        ? requests.filter((request) => request.requesterId === currentUser.id)
+        : requests)
+    : null
+
   // Les dossiers restent ouverts jusqu’à la fin de leur régularisation.
-  const openRequests = requests?.filter((request) =>
+  const openRequests = scopedRequests?.filter((request) =>
     ['DRAFT', 'SOUMISE', 'VALIDEE_N1', 'VALIDEE', 'A_CORRIGER', 'MONTANT_ARRETE', 'BON_EMIS', 'DECAISSEE', 'EN_REGULARISATION'].includes(request.status),
   ).length ?? null
-  const requestsToRegularize = requests?.filter((request) => request.status === 'EN_REGULARISATION').length ?? null
-  const requestsToReview = requests?.filter((request) => (
-    (request.status === 'SOUMISE' && request.validatorN1Id === currentUser.id)
-    || (request.status === 'VALIDEE_N1' && request.validatorN2Id === currentUser.id)
-    || (request.status === 'VALIDEE'
-      && (currentUser.role === 'COMPTABLE'
-        || (currentUser.role === 'ADJOINT_COMPTABLE' && request.requesterRole === 'COMPTABLE')))
-  )).length ?? null
+
+  const requestsToRegularize = scopedRequests?.filter((request) => request.status === 'EN_REGULARISATION').length ?? null
+
+  // Règle « soit N+1, soit N+2 » : en mode Validateur, toute demande SOUMISE assignée au N+1 ou N+2 est à traiter.
+  const requestsToReview = isEmployeeMode
+    ? 0
+    : (scopedRequests?.filter((request) => (
+        (request.status === 'SOUMISE'
+          && (request.validatorN1Id === currentUser.id || request.validatorN2Id === currentUser.id))
+        || (request.status === 'VALIDEE'
+          && (currentUser.role === 'COMPTABLE'
+            || (currentUser.role === 'ADJOINT_COMPTABLE' && request.requesterRole === 'COMPTABLE')))
+      )).length ?? null)
 
   const metrics = [
     {
@@ -46,14 +60,14 @@ function OverviewPage({ onNavigate, currentUser }) {
       value: openRequests,
       requestMetric: true,
     },
-    {
+    ...(isValidatorMode ? [{
       icon: 'clock',
       color: 'blue',
       title: 'À traiter',
       description: 'Demandes en attente de validation',
       value: requestsToReview,
       requestMetric: true,
-    },
+    }] : []),
     {
       icon: 'receipt',
       color: 'green',
@@ -109,7 +123,6 @@ function OverviewPage({ onNavigate, currentUser }) {
 
       <div className="dashboard-grid">
         {/* Les raccourcis réutilisent la navigation de l'application. */}
-        <ActivityPanel />
         <QuickAccessPanel onNavigate={onNavigate} />
       </div>
 

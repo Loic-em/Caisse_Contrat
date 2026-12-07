@@ -12,6 +12,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -42,6 +43,13 @@ public class ContractController {
         return service.employees(authentication.getName());
     }
 
+    @GetMapping("/employees/{employeeId}")
+    public List<ContractResponse> employeeContracts(
+            @PathVariable UUID employeeId,
+            Authentication authentication) {
+        return service.listForEmployee(employeeId, authentication.getName());
+    }
+
     @GetMapping("/supervisors")
     public List<ContractEmployeeResponse> supervisors(Authentication authentication) {
         return service.supervisors(authentication.getName());
@@ -69,6 +77,12 @@ public class ContractController {
             @Valid @RequestBody ContractPayload payload,
             Authentication authentication) {
         return service.update(contractId, payload, authentication.getName());
+    }
+
+    @DeleteMapping("/{contractId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void archive(@PathVariable UUID contractId, Authentication authentication) {
+        service.archive(contractId, authentication.getName());
     }
 
     @GetMapping("/{contractId}/documents")

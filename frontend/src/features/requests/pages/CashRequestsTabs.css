@@ -1,0 +1,55 @@
+/* Onglets de classement des demandes et des bons de caisse. */
+.cash-requests-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding-bottom: 4px;
+  overflow-x: auto;
+}
+
+.cash-requests-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 20px;
+  color: var(--color-ink-soft);
+  background: var(--color-paper);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cash-requests-tab:hover {
+  background: #edf0f4;
+}
+
+.cash-requests-tab.is-active {
+  border-color: var(--color-brand-blue);
+  color: #fff;
+  background: var(--color-brand-blue);
+}
+
+.cash-requests-tab-count {
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  color: var(--color-brand-blue);
+  background: #edf0f4;
+  font-size: 9px;
+  text-align: center;
+}
+
+.cash-requests-tab.is-active .cash-requests-tab-count {
+  color: #fff;
+  background: rgb(255 255 255 / 22%);
+}
+
+.cash-requests-tab:focus-visible {
+  outline: 2px solid var(--color-brand-cyan);
+  outline-offset: 2px;
+}

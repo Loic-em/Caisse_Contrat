@@ -1,0 +1,3 @@
+-- La création ou la restauration de l'administrateur est assurée par
+-- InitialAdministratorBootstrap, qui utilise un mot de passe configuré hors du dépôt.
+-- Cette migration ne supprime et ne modifie aucun compte existant.

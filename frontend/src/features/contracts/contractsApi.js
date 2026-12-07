@@ -12,6 +12,10 @@ export function getContractEmployees() {
   return apiRequest('/api/contracts/employees')
 }
 
+export function getEmployeeContracts(employeeId) {
+  return apiRequest(`/api/contracts/employees/${employeeId}`)
+}
+
 export function getContractSupervisors() {
   return apiRequest('/api/contracts/supervisors')
 }
@@ -32,6 +36,10 @@ export function updateContract(id, payload) {
     method: 'PUT',
     body: JSON.stringify(payload),
   })
+}
+
+export function archiveContract(id) {
+  return apiRequest(`/api/contracts/${id}`, { method: 'DELETE' })
 }
 
 export function getContractDocuments(id) {

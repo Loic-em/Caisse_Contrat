@@ -72,4 +72,16 @@ public class CashRequestEvent {
     public String getNewStatus() {
         return newStatus;
     }
+
+    public String getReason() {
+        return reason;
+    }
+
+    public UUID getRequestId() {
+        return requestId;
+    }
+
+    public Instant getOccurredAt() {
+        return occurredAt;
+    }
 }

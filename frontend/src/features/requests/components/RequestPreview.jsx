@@ -1,3 +1,5 @@
+import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import {
   ArrowLeftOutlined,
   CheckCircleOutlined,
@@ -17,14 +19,15 @@ function formatDate(value) {
   return `${day}/${month}/${year}`
 }
 
-function formatAmount(value) {
-  // Intl applique les séparateurs de milliers utilisés en français.
-  return new Intl.NumberFormat('fr-FR').format(Number(value))
-}
-
 function RequestPreview({ form, error, isSaving, isEditing, onClose, onConfirm }) {
-  // La fenêtre montre les valeurs saisies, mais ne valide ni n'enregistre la demande.
-  return (
+  useEffect(() => {
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = ''
+    }
+  }, [])
+
+  return createPortal(
     <div className="request-preview-backdrop" role="presentation">
       <section
         aria-labelledby="request-preview-title"
@@ -35,14 +38,12 @@ function RequestPreview({ form, error, isSaving, isEditing, onClose, onConfirm }
         <div className="request-preview-heading">
           <span className="request-preview-success-icon"><CheckCircleOutlined aria-hidden="true" /></span>
           <div>
-            <p className="eyebrow">VÉRIFICATION</p>
             <h2 id="request-preview-title">Vérifier la demande</h2>
           </div>
         </div>
 
         <p className="request-preview-notice">
           Vérifiez les informations avant {isEditing ? 'd’enregistrer les changements' : 'de créer le brouillon'}.
-          Les justificatifs de dépenses se déposent après le décaissement, dans l’espace correspondant.
         </p>
 
         <dl className="request-preview-details">
@@ -62,10 +63,6 @@ function RequestPreview({ form, error, isSaving, isEditing, onClose, onConfirm }
             <dt><WalletOutlined aria-hidden="true" /> Catégorie</dt>
             <dd>{form.category}</dd>
           </div>
-          <div>
-            <dt>Montant estimé</dt>
-            <dd>{formatAmount(form.estimatedAmount)} FCFA</dd>
-          </div>
         </dl>
 
         {error && <p className="request-preview-error" role="alert">{error}</p>}
@@ -80,7 +77,8 @@ function RequestPreview({ form, error, isSaving, isEditing, onClose, onConfirm }
           </button>
         </div>
       </section>
-    </div>
+    </div>,
+    document.body
   )
 }
 

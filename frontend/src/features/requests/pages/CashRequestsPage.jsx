@@ -17,11 +17,12 @@ import PageBackButton from '../../../components/layout/PageBackButton'
 import RequestForm from '../components/RequestForm'
 import RegularizationPanel from './RegularizationPanel'
 import './CashRequestsPage.css'
+import './CashRequestsTabs.css'
 
 const statusLabels = {
   DRAFT: 'Brouillon',
-  SOUMISE: 'En attente du N+1',
-  VALIDEE_N1: 'En attente du N+2',
+  SOUMISE: 'En attente de la première validation',
+  VALIDEE_N1: 'En attente de l’étape suivante',
   VALIDEE: 'À traiter en comptabilité',
   A_CORRIGER: 'À corriger',
   MONTANT_ARRETE: 'Montant arrêté',
@@ -50,9 +51,67 @@ const fundOriginLabels = {
   BICICI: 'BICICI',
   DG: 'DG',
 }
+const cashProgressSteps = ['Demande', 'Validation N+1', 'Validation N+2', 'Comptabilité', 'Bon et visas', 'Régularisation']
+const cashProgressByStatus = {
+  DRAFT: 0,
+  SOUMISE: 1,
+  A_CORRIGER: 1,
+  VALIDEE_N1: 2,
+  VALIDEE: 3,
+  MONTANT_ARRETE: 4,
+  BON_EMIS: 4,
+  VISA_REFUSE: 4,
+  DECAISSEE: 5,
+  EN_REGULARISATION: 5,
+  REGULARISEE: 6,
+  ANNULEE: 0,
+}
+const visaOrder = ['BENEFICIAIRE', 'CAISSE', 'DIRECTION']
+
+// Onglets de classement : un onglet regroupe un ou plusieurs statuts (statuses = null : tout afficher).
+const requestTabs = [
+  { id: 'all', label: 'Toutes', statuses: null },
+  { id: 'draft', label: 'Brouillons', statuses: ['DRAFT'] },
+  { id: 'pending', label: 'En attente de validation', statuses: ['SOUMISE', 'VALIDEE_N1'] },
+  { id: 'validated', label: 'Validés', statuses: ['VALIDEE', 'MONTANT_ARRETE'] },
+  { id: 'cancelled', label: 'Annulées', statuses: ['ANNULEE'] },
+]
+const voucherTabs = [
+  { id: 'all', label: 'Tous', statuses: null },
+  { id: 'visas', label: 'Visas en attente', statuses: ['BON_EMIS'] },
+  { id: 'refused', label: 'Visa refusé', statuses: ['VISA_REFUSE'] },
+  { id: 'documents', label: 'En attente de justificatifs', statuses: ['DECAISSEE'] },
+  { id: 'regularization', label: 'En attente de régularisation', statuses: ['EN_REGULARISATION'] },
+  { id: 'closed', label: 'Clôturés', statuses: ['REGULARISEE'] },
+]
 
 function formatDate(value) {
   return dateFormatter.format(new Date(`${value}T00:00:00`))
+}
+
+function CashRequestStepper({ request }) {
+  const activeStep = cashProgressByStatus[request.status] ?? 0
+  const isStopped = request.status === 'ANNULEE'
+  const isRejected = request.status === 'A_CORRIGER' || request.status === 'VISA_REFUSE'
+  return (
+    <ol className={`cash-progress-stepper${isStopped ? ' is-stopped' : ''}`} aria-label="Étapes du circuit de caisse">
+      {cashProgressSteps.map((label, index) => {
+        const isComplete = index < activeStep
+        const isCurrent = index === activeStep
+        const hasError = isCurrent && isRejected
+        return (
+          <li
+            aria-current={isCurrent ? 'step' : undefined}
+            className={`cash-progress-step${isComplete ? ' is-complete' : ''}${isCurrent ? ' is-current' : ''}${hasError ? ' has-error' : ''}`}
+            key={label}
+          >
+            <span className="cash-progress-marker" aria-hidden="true">{isComplete ? '✓' : index + 1}</span>
+            <span className="cash-progress-label">{label}</span>
+          </li>
+        )
+      })}
+    </ol>
+  )
 }
 
 function CashRequestsPage({
@@ -63,6 +122,9 @@ function CashRequestsPage({
   view = 'requests',
 }) {
   const isVoucherView = view === 'vouchers'
+  const isEmployeeMode = currentUser?.activeProfile === 'employee'
+  const isValidatorMode = !isEmployeeMode
+
   const [requests, setRequests] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -79,6 +141,7 @@ function CashRequestsPage({
   const [signatureAvailable, setSignatureAvailable] = useState(null)
   const [signatureDataUrl, setSignatureDataUrl] = useState('')
   const [regularizationRequest, setRegularizationRequest] = useState(null)
+  const [tabByView, setTabByView] = useState({})
 
   useEffect(() => {
     if (!isVoucherView || !selectedVoucher) return undefined
@@ -140,7 +203,7 @@ function CashRequestsPage({
     setIsCreatingRequest(false)
     setRequestToEdit(null)
     setSuccessMessage(request.submittedAt
-      ? 'La demande a t modifie.'
+      ? 'La demande a été modifiée.'
       : 'Le brouillon a été enregistré. Vous pouvez le vérifier puis le soumettre.')
   }
 
@@ -159,8 +222,11 @@ function CashRequestsPage({
       requestId: request.id,
       action,
       reason: action === 'issue-voucher' ? request.subject : '',
-      finalAmount: String(request.finalAmount ?? request.estimatedAmount),
+      finalAmount: request.finalAmount != null ? String(request.finalAmount) : '',
     })
+    setTimeout(() => {
+      actionFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 80)
   }
 
   async function handleActionSubmit(event, request) {
@@ -185,7 +251,7 @@ function CashRequestsPage({
           : item))
         setSelectedVoucher(voucher)
         setActionForm(null)
-        setSuccessMessage(`Le bon n ${voucher.voucherNumber} a t Émis. Les visas restent  apposer.`)
+        setSuccessMessage(`Le bon n° ${voucher.voucherNumber} a été émis. Les visas restent à apposer.`)
         onNavigate?.('receipts')
         return
       } else if (actionForm.action === 'sign-voucher') {
@@ -199,7 +265,7 @@ function CashRequestsPage({
         setSelectedVoucher(voucher)
         setActionForm(null)
         setSignatureDataUrl('')
-        setSuccessMessage(`Le visa  ${visaLabels[actionForm.visaType]}  a t enregistr.`)
+        setSuccessMessage(`Le visa « ${visaLabels[actionForm.visaType]} » a été enregistré.`)
         return
       } else if (actionForm.action === 'disburse') {
         const voucher = await disburseCashVoucher(
@@ -212,7 +278,7 @@ function CashRequestsPage({
           ? { ...item, status: voucher.requestStatus }
           : item))
         setActionForm(null)
-        setSuccessMessage(`Le bon n ${voucher.voucherNumber} a t décaissé.`)
+        setSuccessMessage(`Le bon n° ${voucher.voucherNumber} a été décaissé.`)
         return
       } else {
         updated = await setCashRequestFinalAmount(
@@ -224,7 +290,7 @@ function CashRequestsPage({
 
       setRequests((current) => current.map((item) => item.id === updated.id ? updated : item))
       setActionForm(null)
-      setSuccessMessage('La demande a t Émise  jour.')
+      setSuccessMessage('La demande a été mise à jour.')
     } catch (error) {
       setActionError(error.message)
     } finally {
@@ -244,12 +310,30 @@ function CashRequestsPage({
   }
 
   const selectedRequest = requests.find((request) => request.id === selectedVoucher?.requestId)
-  const visibleRequests = requests.filter((request) => voucherStatuses.has(request.status) === isVoucherView)
-  const requestsToDisplay = isVoucherView && selectedVoucher
+
+  const roleFilteredRequests = isEmployeeMode
+    ? requests.filter((request) => request.requesterId === currentUser.id)
+    : requests
+
+  const visibleRequests = roleFilteredRequests.filter((request) => voucherStatuses.has(request.status) === isVoucherView)
+  const tabs = isVoucherView ? voucherTabs : requestTabs
+  const activeTab = tabs.find((tab) => tab.id === tabByView[view]) ?? tabs[0]
+  const tabCounts = Object.fromEntries(tabs.map((tab) => [
+    tab.id,
+    tab.statuses
+      ? visibleRequests.filter((request) => tab.statuses.includes(request.status)).length
+      : visibleRequests.length,
+  ]))
+  const filteredRequests = activeTab.statuses
     ? visibleRequests.filter((request) => (
-      request.id !== selectedVoucher.requestId || actionForm?.requestId === request.id
+      activeTab.statuses.includes(request.status) || actionForm?.requestId === request.id
     ))
     : visibleRequests
+  const requestsToDisplay = isVoucherView && selectedVoucher
+    ? filteredRequests.filter((request) => (
+      request.id !== selectedVoucher.requestId || actionForm?.requestId === request.id
+    ))
+    : filteredRequests
 
   function handlePrintVoucher() {
     window.print()
@@ -369,11 +453,11 @@ function CashRequestsPage({
 
       {voucherError && <div className="requests-feedback requests-error" role="alert">{voucherError}</div>}
       {isVoucherView && selectedVoucher && (
-        <section className="cash-voucher-preview" aria-label="Bon de caisse Émis" ref={voucherPreviewRef}>
+        <section className="cash-voucher-preview" aria-label="Bon de caisse émis" ref={voucherPreviewRef}>
           <div className="cash-voucher-heading">
             <div>
-              <p className="eyebrow">BON DE CAISSE  {selectedVoucher.type === 'ENTREE' ? 'ENTRE' : 'SORTIE'}</p>
-              <h2>Bon n {selectedVoucher.voucherNumber}</h2>
+              <p className="eyebrow">BON DE CAISSE · {selectedVoucher.type === 'ENTREE' ? 'ENTRÉE' : 'SORTIE'}</p>
+              <h2>Bon n° {selectedVoucher.voucherNumber}</h2>
             </div>
             <div className="cash-voucher-toolbar">
               <button type="button" onClick={handlePrintVoucher}>Imprimer le bon</button>
@@ -387,13 +471,13 @@ function CashRequestsPage({
               </div>
               <div className="voucher-print-title">
                 <h3>BON DE CAISSE</h3>
-                <p>N <strong>{selectedVoucher.voucherNumber}</strong></p>
+                <p>N° <strong>{selectedVoucher.voucherNumber}</strong></p>
               </div>
             </header>
             <div className="voucher-print-meta">
               <div className="voucher-print-type" aria-label="Type du bon">
-                <span><i aria-hidden="true">{selectedVoucher.type === 'SORTIE' ? '' : ''}</i> SORTIE</span>
-                <span><i aria-hidden="true">{selectedVoucher.type === 'ENTREE' ? '' : ''}</i> ENTRE</span>
+                <span><i aria-hidden="true">{selectedVoucher.type === 'SORTIE' ? '✓' : ''}</i> SORTIE</span>
+                <span><i aria-hidden="true">{selectedVoucher.type === 'ENTREE' ? '✓' : ''}</i> ENTRÉE</span>
               </div>
               <p className="voucher-print-date">Date : <strong>{new Intl.DateTimeFormat('fr-FR').format(new Date(selectedVoucher.issuedAt))}</strong></p>
               <p className="voucher-print-amount">
@@ -410,7 +494,7 @@ function CashRequestsPage({
               <strong>{selectedVoucher.amountInWords}</strong>
             </div>
             <div className="voucher-print-reason">
-              <span>Motif (libell) :</span>
+              <span>Motif (libellé) :</span>
               <strong>{selectedVoucher.reason}</strong>
             </div>
             <div className="voucher-print-visas">
@@ -439,7 +523,7 @@ function CashRequestsPage({
             <div><dt>Mission</dt><dd>{selectedVoucher.requestSubject} · {selectedVoucher.missionLocation}</dd></div>
             <div><dt>Période</dt><dd>{formatDate(selectedVoucher.missionStartDate)} – {formatDate(selectedVoucher.missionEndDate)}</dd></div>
             <div><dt>Motif</dt><dd>{selectedVoucher.reason}</dd></div>
-            <div><dt>Catgorie</dt><dd>{selectedVoucher.category}</dd></div>
+            <div><dt>Catégorie</dt><dd>{selectedVoucher.category}</dd></div>
             <div><dt>Montant</dt><dd>{amountFormatter.format(Number(selectedVoucher.amount))} FCFA</dd></div>
             <div className="cash-voucher-amount-words"><dt>Montant en lettres</dt><dd>{selectedVoucher.amountInWords}</dd></div>
             <div><dt>Émis par</dt><dd>{selectedVoucher.issuedByName} · {new Intl.DateTimeFormat('fr-FR', {
@@ -454,10 +538,12 @@ function CashRequestsPage({
             )}
           </dl>
           <div className="cash-voucher-visas cash-voucher-context" aria-label="Détail des visas">
-            {Object.entries(visaLabels).map(([type, label]) => {
+            {visaOrder.map((type, index) => {
+              const label = visaLabels[type]
               const visa = selectedVoucher.visas.find((entry) => entry.type === type)
               return (
                 <div className={visa ? 'cash-voucher-visa is-signed' : 'cash-voucher-visa'} key={type}>
+                  <span className="cash-voucher-step-marker" aria-hidden="true">{visa ? '✓' : index + 1}</span>
                   <strong>{label}</strong>
                   {visa ? (
                     <>
@@ -478,10 +564,11 @@ function CashRequestsPage({
               {selectedRequest.requesterId === currentUser.id
                 && !selectedVoucher.visas.some((visa) => visa.type === 'BENEFICIAIRE')
                 && <button type="button" onClick={() => openVisaForm(selectedRequest, 'BENEFICIAIRE')}>Apposer mon visa bénéficiaire</button>}
-              {((selectedRequest.validatorN2Id === currentUser.id)
-                || (selectedRequest.validatorN2Id == null
-                  && selectedRequest.validatorN1Id === currentUser.id
-                  && currentUser.role === 'DIRECTEUR_GENERAL'))
+              {isValidatorMode
+                && ((selectedRequest.validatorN2Id === currentUser.id)
+                  || (selectedRequest.validatorN2Id == null
+                    && selectedRequest.validatorN1Id === currentUser.id
+                    && currentUser.role === 'DIRECTEUR_GENERAL'))
                 && !selectedVoucher.visas.some((visa) => visa.type === 'DIRECTION')
                 && <button type="button" onClick={() => openVisaForm(selectedRequest, 'DIRECTION')}>Apposer mon visa Direction</button>}
               {(currentUser.role === 'COMPTABLE'
@@ -512,14 +599,14 @@ function CashRequestsPage({
             <div className="cash-voucher-next-steps">
               <p className="cash-voucher-status is-complete" role="status">
                 {selectedRequest?.status === 'REGULARISEE'
-                  ? 'La régularisation est clôturé. Les justificatifs de dépenses déposés restent consultables.'
-                  : 'Fonds reÉmis. Les justificatifs de dépenses et la régularisation restent  traiter.'}
+                  ? 'La régularisation est clôturée. Les justificatifs de dépenses déposés restent consultables.'
+                  : 'Fonds remis. Les justificatifs de dépenses et la régularisation restent à traiter.'}
               </p>
               {selectedRequest && (
                 <div>
                   <button
                     type="button"
-                    onClick={() => onNavigate?.('supporting-documents', { requestId: selectedRequest.id })}
+                    onClick={() => onNavigate?.('justificatifs', { requestId: selectedRequest.id })}
                   >
                     Ouvrir les justificatifs de dépenses
                   </button>
@@ -533,6 +620,28 @@ function CashRequestsPage({
             </div>
           )}
         </section>
+      )}
+
+      {!loadError && !isLoading && visibleRequests.length > 0 && (
+        <div
+          className="cash-requests-tabs"
+          role="tablist"
+          aria-label={isVoucherView ? 'Classer les bons de caisse' : 'Classer les demandes'}
+        >
+          {tabs.map((tab) => (
+            <button
+              aria-selected={tab.id === activeTab.id}
+              className={tab.id === activeTab.id ? 'cash-requests-tab is-active' : 'cash-requests-tab'}
+              key={tab.id}
+              onClick={() => setTabByView((current) => ({ ...current, [view]: tab.id }))}
+              role="tab"
+              type="button"
+            >
+              {tab.label}
+              <span className="cash-requests-tab-count">{tabCounts[tab.id]}</span>
+            </button>
+          ))}
+        </div>
       )}
 
       {loadError ? (
@@ -567,25 +676,21 @@ function CashRequestsPage({
         <div className="cash-request-list" aria-label={isVoucherView ? 'Bons de caisse' : 'Demandes enregistrées'}>
           {requestsToDisplay.map((request) => {
             const isRequester = request.requesterId === currentUser.id
-            const isN1 = request.status === 'SOUMISE' && request.validatorN1Id === currentUser.id
-            const isN2 = request.status === 'VALIDEE_N1' && request.validatorN2Id === currentUser.id
-            const canReviewAmount = !isRequester && request.status === 'VALIDEE'
-              && (currentUser.role === 'COMPTABLE'
-                || (currentUser.role === 'ADJOINT_COMPTABLE' && request.requesterRole === 'COMPTABLE'))
-            const canIssueVoucher = !isRequester && request.status === 'MONTANT_ARRETE'
-              && (currentUser.role === 'COMPTABLE'
-                || (currentUser.role === 'ADJOINT_COMPTABLE' && request.requesterRole === 'COMPTABLE'))
+            const isN1 = isValidatorMode && request.status === 'SOUMISE' && request.validatorN1Id === currentUser.id
+            const isN2 = isValidatorMode && request.status === 'VALIDEE_N1' && request.validatorN2Id === currentUser.id
+            const isAccountingOfficer = currentUser.role === 'COMPTABLE' || currentUser.role === 'ADJOINT_COMPTABLE'
+            const canReviewAmount = !isRequester && request.status === 'VALIDEE' && isAccountingOfficer
+            const canIssueVoucher = !isRequester && request.status === 'MONTANT_ARRETE' && isAccountingOfficer
             const canSubmit = isRequester && (request.status === 'DRAFT' || request.status === 'A_CORRIGER')
             const canCancel = isRequester && cancellableStatuses.has(request.status)
             const canEdit = isRequester
               && (request.status === 'DRAFT'
                 || request.status === 'A_CORRIGER'
-                || (request.status === 'SOUMISE' && !request.n1DecisionAt))
+                || (request.status === 'SOUMISE' && !request.n1DecisionAt && !request.n2DecisionAt))
             const isActionFormOpen = actionForm?.requestId === request.id
             const isVoucherActionTarget = isVoucherView
               && selectedVoucher?.requestId === request.id
               && isActionFormOpen
-            const amountChanged = Number(actionForm?.finalAmount) !== Number(request.estimatedAmount)
 
             return (
               <article
@@ -607,20 +712,19 @@ function CashRequestsPage({
                 </div>
                 <div className="cash-request-card-details">
                   <span>Du {formatDate(request.startDate)} au {formatDate(request.endDate)}</span>
-                  {isVoucherView ? (
-                    <span>Montant du bon : <strong>{amountFormatter.format(Number(request.finalAmount ?? request.estimatedAmount))} FCFA</strong></span>
-                  ) : (
-                    <span>Estimation : <strong>{amountFormatter.format(Number(request.estimatedAmount))} FCFA</strong></span>
+                  {isVoucherView && request.finalAmount != null && (
+                    <span>Montant du bon : <strong>{amountFormatter.format(Number(request.finalAmount))} FCFA</strong></span>
                   )}
                   {!isVoucherView && request.finalAmount != null && (
                     <span>Montant retenu : <strong>{amountFormatter.format(Number(request.finalAmount))} FCFA</strong></span>
                   )}
                 </div>
+                <CashRequestStepper request={request} />
                 {request.rejectionReason && (
                   <p className="cash-request-reason"><strong>Motif du rejet :</strong> {request.rejectionReason}</p>
                 )}
                 {request.cancellationReason && (
-                  <p className="cash-request-reason"><strong>Motif de lannulation :</strong> {request.cancellationReason}</p>
+                  <p className="cash-request-reason"><strong>Motif de l'annulation :</strong> {request.cancellationReason}</p>
                 )}
                 <div className="cash-request-actions">
                   {canEdit && (
@@ -642,7 +746,7 @@ function CashRequestsPage({
                   {(isN1 || isN2) && (
                     <>
                       <button type="button" onClick={() => openActionForm(request, 'approve')}>
-                        Valider {isN1 ? 'N+1' : 'N+2'}
+                        Valider {isN1 ? 'la première étape' : 'l’étape suivante'}
                       </button>
                       <button className="request-reject-action" type="button" onClick={() => openActionForm(request, 'reject')}>
                         Rejeter
@@ -688,7 +792,7 @@ function CashRequestsPage({
                     {actionForm.action === 'disburse' ? (
                       <>
                         <label>
-                          Date de reÉmise des fonds
+                          Date de remise des fonds
                           <input
                             required
                             type="date"
@@ -720,14 +824,14 @@ function CashRequestsPage({
                       <>
                         <p>
                           Confirmez votre identité avec votre mot de passe juste avant le visa
-                           {visaLabels[actionForm.visaType]} . Cette confirmation ne permet pas
+                          « {visaLabels[actionForm.visaType]} ». Cette confirmation ne permet pas
                           de signer pour une autre personne.
                         </p>
                         {signatureAvailable === false && <p>Enregistrez une signature pour pouvoir signer.</p>}
                         {signatureAvailable === true && !signatureDataUrl && <p>Votre signature enregistrée sera copiée sur ce bon.</p>}
                         <label>
                           Signature personnelle (image, 2 Mo maximum)
-                          <input accepté="image/*" type="file" onChange={handleSignatureFile} />
+                          <input accept="image/*" type="file" onChange={handleSignatureFile} />
                         </label>
                         {signatureDataUrl && <img className="cash-signature-preview" alt="Aperçu de votre signature" src={signatureDataUrl} />}
                         <label>
@@ -747,7 +851,7 @@ function CashRequestsPage({
                     ) : actionForm.action === 'accounting' ? (
                       <>
                         <label>
-                          Montant dfinitif (FCFA)
+                          Montant définitif (FCFA)
                           <input
                             min="1"
                             onChange={(event) => setActionForm((current) => ({ ...current, finalAmount: event.target.value }))}
@@ -758,10 +862,9 @@ function CashRequestsPage({
                           />
                         </label>
                         <label>
-                          Motif de lajustement {amountChanged ? '(obligatoire)' : '(facultatif)'}
+                          Motif ou commentaire (facultatif)
                           <textarea
                             onChange={(event) => setActionForm((current) => ({ ...current, reason: event.target.value }))}
-                            required={amountChanged}
                             rows="2"
                             value={actionForm.reason}
                           />
@@ -770,10 +873,10 @@ function CashRequestsPage({
                     ) : (
                       <label>
                         {actionForm.action === 'reject'
-                          ? 'Motif du rejeté'
+                          ? 'Motif du rejet'
                           : actionForm.action === 'issue-voucher'
                             ? 'Motif du bon'
-                            : 'Motif de lannulation'}
+                            : 'Motif de l’annulation'}
                         <textarea
                           minLength={1}
                           onChange={(event) => setActionForm((current) => ({ ...current, reason: event.target.value }))}
@@ -795,11 +898,11 @@ function CashRequestsPage({
                   </form>
                 )}
                 {isActionFormOpen && (actionForm.action === 'submit' || actionForm.action === 'approve') && (
-                  <form className="cash-request-action-form" onSubmit={(event) => handleActionSubmit(event, request)}>
+                  <form className="cash-request-action-form" ref={actionFormRef} onSubmit={(event) => handleActionSubmit(event, request)}>
                     <p>
                       {actionForm.action === 'submit'
-                        ? 'La demande sera transÉmise  votre responsable N+1.'
-                        : 'Votre décision sera enregistrée dans le suivi de la demande.'}
+                        ? 'La demande sera transmise à vos responsables N+1 et N+2.'
+                        : 'Votre décision validera directement la demande et sera enregistrée dans le suivi.'}
                     </p>
                     {actionError && <p className="requests-action-error" role="alert">{actionError}</p>}
                     <div className="cash-request-form-actions">
@@ -816,11 +919,11 @@ function CashRequestsPage({
             )
           })}
         </div>
+      ) : visibleRequests.length > 0 && !selectedVoucher ? (
+        <div className="requests-feedback" role="status">Aucun élément dans cette catégorie.</div>
       ) : null}
     </section>
   )
 }
 
 export default CashRequestsPage
-
-

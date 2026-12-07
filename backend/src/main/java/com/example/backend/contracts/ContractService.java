@@ -51,8 +51,8 @@ public class ContractService {
         UserAccount actor = findActiveAccount(actorEmail);
         requireContractAccess(actor);
         List<EmploymentContract> visibleContracts = canViewAllContracts(actor)
-                ? contracts.findAllByOrderByUpdatedAtDesc()
-                : contracts.findAllByEmployeeIdOrderByUpdatedAtDesc(actor.getId());
+                ? contracts.findAllByArchivedAtIsNullOrderByUpdatedAtDesc()
+                : contracts.findAllByEmployeeIdAndArchivedAtIsNullOrderByUpdatedAtDesc(actor.getId());
         recordEvent(null, actor, "CONTRACT_LIST_VIEWED");
         return visibleContracts.stream().map(contract -> toResponse(contract, actor)).toList();
     }
@@ -73,6 +73,21 @@ public class ContractService {
                 .filter(account -> account.getStatus() == AccountStatus.ACTIVE)
                 .filter(account -> canEditEmployee(actor, account))
                 .map(ContractEmployeeResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ContractResponse> listForEmployee(UUID employeeId, String actorEmail) {
+        UserAccount actor = findActiveAccount(actorEmail);
+        requireAccountant(actor);
+        UserAccount employee = accounts.findById(employeeId)
+                .orElseThrow(() -> new AccountNotFoundException("L’employé sélectionné n’existe pas."));
+        if (employee.getRole() == AccountRole.ADMINISTRATEUR) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "L’employé sélectionné n’existe pas.");
+        }
+        return contracts.findAllByEmployeeIdAndArchivedAtIsNullOrderByUpdatedAtDesc(employeeId)
+                .stream()
+                .map(contract -> toResponse(contract, actor))
                 .toList();
     }
 
@@ -125,6 +140,7 @@ public class ContractService {
         requireManagerAccess(actor);
         validatePayload(payload);
         EmploymentContract contract = contracts.findById(contractId)
+                .filter(item -> item.getArchivedAt() == null)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Le contrat est introuvable."));
         requireCanEditEmployee(actor, contract.getEmployee());
         if (!contract.getEmployee().getId().equals(payload.employeeId())) {
@@ -151,6 +167,21 @@ public class ContractService {
     }
 
     @Transactional
+    public void archive(UUID contractId, String actorEmail) {
+        UserAccount actor = findActiveAccount(actorEmail);
+        requireAccountant(actor);
+        EmploymentContract contract = contracts.findById(contractId)
+                .filter(item -> item.getArchivedAt() == null)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Le contrat est introuvable."));
+        if (contract.getArchivedAt() != null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Le contrat est introuvable.");
+        }
+        requireCanEditEmployee(actor, contract.getEmployee());
+        contract.archive(clock.instant());
+        recordEvent(contract.getId(), actor, "CONTRACT_ARCHIVED");
+    }
+
+    @Transactional
     public List<ContractDocumentResponse> documents(UUID contractId, String actorEmail) {
         UserAccount actor = findActiveAccount(actorEmail);
         EmploymentContract contract = findAuthorizedContract(contractId, actor);
@@ -167,6 +198,7 @@ public class ContractService {
             String actorEmail) {
         UserAccount actor = findActiveAccount(actorEmail);
         EmploymentContract contract = contracts.findById(contractId)
+                .filter(item -> item.getArchivedAt() == null)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Le contrat est introuvable."));
         requireCanEditEmployee(actor, contract.getEmployee());
         if (file == null || file.isEmpty()) {
@@ -230,6 +262,7 @@ public class ContractService {
     private EmploymentContract findAuthorizedContract(UUID contractId, UserAccount actor) {
         requireContractAccess(actor);
         EmploymentContract contract = contracts.findById(contractId)
+                .filter(item -> item.getArchivedAt() == null)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Le contrat est introuvable."));
         if (!canViewAllContracts(actor) && !contract.getEmployee().getId().equals(actor.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Vous n’avez pas accès à ce contrat.");
@@ -240,8 +273,7 @@ public class ContractService {
     private ContractResponse toResponse(EmploymentContract contract, UserAccount actor) {
         UserAccount employee = contract.getEmployee();
         UserAccount supervisor = contract.getSupervisor();
-        boolean showInternalNotes = actor.getRole() == AccountRole.COMPTABLE
-                || actor.getRole() == AccountRole.DIRECTEUR_GENERAL;
+        boolean showInternalNotes = actor.getRole() == AccountRole.COMPTABLE;
         int documentCount = documents.findAllByContractIdOrderByVersionDesc(contract.getId()).size();
         return new ContractResponse(
                 contract.getId(),
@@ -275,17 +307,19 @@ public class ContractService {
     }
 
     private void requireManagerAccess(UserAccount actor) {
-        if (actor.getRole() != AccountRole.COMPTABLE && actor.getRole() != AccountRole.DIRECTEUR_GENERAL) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "La gestion des contrats est réservée à la comptabilité et à la Direction.");
-        }
+        requireAccountant(actor);
     }
 
     private boolean canViewAllContracts(UserAccount actor) {
-        return canManageAny(actor);
+        return actor.getRole() == AccountRole.COMPTABLE;
     }
 
-    private boolean canManageAny(UserAccount actor) {
-        return actor.getRole() == AccountRole.COMPTABLE || actor.getRole() == AccountRole.DIRECTEUR_GENERAL;
+    private void requireAccountant(UserAccount actor) {
+        if (actor.getRole() != AccountRole.COMPTABLE) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "La gestion des contrats est réservée au comptable.");
+        }
     }
 
     private void requireCanEditEmployee(UserAccount actor, UserAccount employee) {
@@ -304,9 +338,7 @@ public class ContractService {
         if (actor.getRole() == AccountRole.COMPTABLE) {
             return !employee.getId().equals(actor.getId());
         }
-        return actor.getRole() == AccountRole.DIRECTEUR_GENERAL
-                && (employee.getRole() == AccountRole.COMPTABLE
-                        || employee.getRole() == AccountRole.ADJOINT_COMPTABLE);
+        return false;
     }
 
     private UserAccount findActiveAccount(String email) {

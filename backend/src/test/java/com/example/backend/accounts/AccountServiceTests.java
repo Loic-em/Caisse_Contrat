@@ -43,14 +43,12 @@ class AccountServiceTests {
     }
 
     @Test
-    void createsAdministratorWithDirectorAsN1() {
-        UserAccount director = createDirector();
-
+    void createsAdministratorWithoutOperationalManagers() {
         UserAccount administrator = accountService.create(request(
                 "ADMIN-001", "Moussa", "Ndiaye", "admin@digin.example",
-                AccountRole.ADMINISTRATEUR, director.getId(), null));
+                AccountRole.ADMINISTRATEUR, null, null));
 
-        assertEquals(director.getId(), administrator.getManagerN1().getId());
+        assertNull(administrator.getManagerN1());
         assertNull(administrator.getManagerN2());
     }
 
@@ -78,13 +76,14 @@ class AccountServiceTests {
 
     @Test
     void deactivatesWithoutDeletingTheAccount() {
+        long accountsBefore = accountRepository.count();
         UserAccount director = createDirector();
 
         UserAccount deactivated = accountService.deactivate(director.getId());
 
         assertEquals(AccountStatus.DISABLED, deactivated.getStatus());
         assertEquals(deactivated.getId(), accountService.get(deactivated.getId()).getId());
-        assertEquals(1, accountRepository.count());
+        assertEquals(accountsBefore + 1, accountRepository.count());
     }
 
     @Test
@@ -104,10 +103,53 @@ class AccountServiceTests {
     }
 
     @Test
-    void rejectsAdminWithoutN1OutsideInitialBootstrap() {
+    void rejectsAdministratorLinkedToOperationalHierarchy() {
+        UserAccount director = createDirector();
+
         assertThrows(IllegalArgumentException.class, () -> accountService.create(request(
                 "ADMIN-002", "Administrateur", "Autre", "admin2@digin.example",
-                AccountRole.ADMINISTRATEUR, null, null)));
+                AccountRole.ADMINISTRATEUR, director.getId(), null)));
+    }
+
+    @Test
+    void updatesAdministratorWithoutRequiringManagers() {
+        UserAccount administrator = accountService.create(request(
+                "ADMIN-003", "Administrateur", "Initial", "admin3@digin.example",
+                AccountRole.ADMINISTRATEUR, null, null));
+
+        UserAccount updated = accountService.update(administrator.getId(), request(
+                "ADMIN-003", "Administrateur", "Mis à jour", "admin3@digin.example",
+                AccountRole.ADMINISTRATEUR, null, null));
+
+        assertEquals("Mis à jour", updated.getLastName());
+        assertNull(updated.getManagerN1());
+        assertNull(updated.getManagerN2());
+    }
+
+    @Test
+    void createsEmployeeAsActiveAccountForAdministratorManagedProvisioning() {
+        UserAccount director = createDirector();
+
+        UserAccount employee = accountService.createWithPassword(request(
+                "EMP-004", "Awa", "Kone", "awa.direct@digin.example",
+                null, director.getId(), null), "hashed-password");
+
+        assertEquals(AccountStatus.ACTIVE, employee.getStatus());
+        assertEquals(director.getId(), employee.getManagerN1().getId());
+    }
+
+    @Test
+    void restoresArchivedAccountWithoutPasswordToPendingActivation() {
+        UserAccount pending = accountService.createPendingAccount(request(
+                "PENDING-001", "Awa", "Kone", "awa.pending@digin.example",
+                AccountRole.DIRECTEUR_GENERAL, null, null));
+        accountService.archive(pending.getId());
+
+        UserAccount restored = accountService.reactivate(pending.getId());
+
+        assertEquals(AccountStatus.PENDING, restored.getStatus());
+        assertNull(restored.getPasswordHash());
+        assertNull(restored.getArchivedAt());
     }
 
     private UserAccount createDirector() {

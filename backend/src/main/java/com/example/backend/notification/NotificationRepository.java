@@ -6,5 +6,7 @@ import java.util.UUID;
 
 public interface NotificationRepository extends JpaRepository<Notification, UUID> {
     List<Notification> findByRecipientEmailOrderByCreatedAtDesc(String recipientEmail);
+    List<Notification> findByRecipientEmailAndReadFlagFalse(String recipientEmail);
     long countByRecipientEmailAndReadFlagFalse(String recipientEmail);
+    boolean existsByDedupKey(String dedupKey);
 }

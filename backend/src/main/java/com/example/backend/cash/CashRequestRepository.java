@@ -13,7 +13,10 @@ public interface CashRequestRepository extends JpaRepository<CashRequest, UUID> 
 
     List<CashRequest> findAllByOrderByCreatedAtDesc();
 
-    List<CashRequest> findAllByStatusAndEndDateBefore(CashRequestStatus status, LocalDate endDate);
+List<CashRequest> findAllByStatusAndEndDateLessThanEqual(CashRequestStatus status, LocalDate endDate);
+
+// Missions dont la date de fin est strictement avant la date donnée
+List<CashRequest> findAllByStatusAndEndDateBefore(CashRequestStatus status, LocalDate endDate);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select request from CashRequest request where request.id = :id")

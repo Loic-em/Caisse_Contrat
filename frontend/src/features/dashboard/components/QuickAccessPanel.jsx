@@ -12,7 +12,7 @@ function QuickAccessPanel({ onNavigate }) {
       </div>
       <div className="shortcut-list">
         {/* Ces boutons changent la page dans le conteneur parent, sans rechargement. */}
-        <button className="shortcut-item" type="button" onClick={() => onNavigate('requests')}>
+        <button className="shortcut-item" type="button" onClick={() => onNavigate('demandes')}>
           <span className="shortcut-icon purple"><Icon name="wallet" size={18} /></span>
           <span className="shortcut-copy">
             <strong>Demandes de caisse</strong>
@@ -20,7 +20,7 @@ function QuickAccessPanel({ onNavigate }) {
           </span>
           <Icon name="arrow" size={17} />
         </button>
-        <button className="shortcut-item" type="button" onClick={() => onNavigate('receipts')}>
+        <button className="shortcut-item" type="button" onClick={() => onNavigate('bons_caisse')}>
           <span className="shortcut-icon purple"><Icon name="receipt" size={18} /></span>
           <span className="shortcut-copy">
             <strong>Bons de caisse</strong>
@@ -28,7 +28,7 @@ function QuickAccessPanel({ onNavigate }) {
           </span>
           <Icon name="arrow" size={17} />
         </button>
-        <button className="shortcut-item" type="button" onClick={() => onNavigate('supporting-documents')}>
+        <button className="shortcut-item" type="button" onClick={() => onNavigate('documents')}>
           <span className="shortcut-icon blue"><Icon name="document" size={18} /></span>
           <span className="shortcut-copy">
             <strong>Justificatifs de dépenses</strong>

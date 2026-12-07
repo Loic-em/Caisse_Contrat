@@ -4,9 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.example.backend.accounts.AccountRequest;
 import com.example.backend.accounts.AccountRole;
+import com.example.backend.accounts.AccountStatus;
 import com.example.backend.accounts.AccountService;
 import com.example.backend.accounts.UserAccount;
 import com.example.backend.security.UserSignature;
@@ -50,19 +52,20 @@ class CashRequestControllerTests {
 
     @Test
     void createsCashRequestAsDraftOwnedByTheAuthenticatedUser() {
+        long requestsBefore = cashRequestRepository.count();
         UserAccount director = createDirector("DG-001", "dg1");
         UserAccount requester = createEmployee("EMP-001", "awa", director, null);
 
-        CashRequestResponse created = cashRequestService.create(payload(
-                "Mission partenaires", new BigDecimal("250000")), requester.getEmail());
+        CashRequestResponse created = cashRequestService.create(
+                payload("Mission partenaires"), requester.getEmail());
 
         assertNotNull(created.id());
         assertEquals("Mission partenaires", created.subject());
         assertEquals(CashRequestStatus.DRAFT, created.status());
         assertEquals(requester.getId(), created.requesterId());
-        assertEquals(new BigDecimal("250000"), created.estimatedAmount());
-        assertEquals(1, cashRequestRepository.count());
-        assertEquals(1, eventRepository.count());
+        assertNull(created.finalAmount());
+        assertEquals(requestsBefore + 1, cashRequestRepository.count());
+        assertEquals(1, eventsFor(created.id()).size());
     }
 
     @Test
@@ -73,19 +76,19 @@ class CashRequestControllerTests {
         UserAccount accountant = createAccountant("ACC-001", "accountant1", director);
 
         CashRequestResponse created = cashRequestService.create(
-                payload("Mission terrain", new BigDecimal("250000")), requester.getEmail());
+                payload("Mission terrain"), requester.getEmail());
         CashRequestResponse submitted = cashRequestService.submit(created.id(), requester.getEmail());
         CashRequestResponse firstApproval = cashRequestService.approve(submitted.id(), manager.getEmail());
         CashRequestResponse secondApproval = cashRequestService.approve(firstApproval.id(), director.getEmail());
         CashRequestResponse amountSet = cashRequestService.setFinalAmount(
-                secondApproval.id(), new BigDecimal("240000"), "Estimation ajustée", accountant.getEmail());
+                secondApproval.id(), new BigDecimal("240000"), "Montant fixé par la comptabilité", accountant.getEmail());
 
         assertEquals(CashRequestStatus.SOUMISE, submitted.status());
         assertEquals(CashRequestStatus.VALIDEE_N1, firstApproval.status());
         assertEquals(CashRequestStatus.VALIDEE, secondApproval.status());
         assertEquals(CashRequestStatus.MONTANT_ARRETE, amountSet.status());
         assertEquals(new BigDecimal("240000"), amountSet.finalAmount());
-        assertEquals(5, eventRepository.count());
+        assertEquals(5, eventsFor(created.id()).size());
     }
 
     @Test
@@ -94,7 +97,7 @@ class CashRequestControllerTests {
         UserAccount requester = createEmployee("EMP-001", "employee1", director, null);
 
         CashRequestResponse created = cashRequestService.create(
-                payload("Mission terrain", new BigDecimal("250000")), requester.getEmail());
+                payload("Mission terrain"), requester.getEmail());
         CashRequestResponse submitted = cashRequestService.submit(created.id(), requester.getEmail());
         CashRequestResponse approved = cashRequestService.approve(submitted.id(), director.getEmail());
 
@@ -111,7 +114,7 @@ class CashRequestControllerTests {
         UserAccount otherEmployee = createEmployee("EMP-002", "employee2", manager, director);
 
         CashRequestResponse created = cashRequestService.create(
-                payload("Mission terrain", new BigDecimal("250000")), requester.getEmail());
+                payload("Mission terrain"), requester.getEmail());
         CashRequestResponse submitted = cashRequestService.submit(created.id(), requester.getEmail());
 
         assertThrows(ResponseStatusException.class,
@@ -130,7 +133,6 @@ class CashRequestControllerTests {
                 LocalDate.of(2026, 11, 25),
                 LocalDate.of(2026, 11, 20),
                 "Transport",
-                new BigDecimal("250000"),
                 null);
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
@@ -141,45 +143,48 @@ class CashRequestControllerTests {
 
     @Test
     void emitsNumberedVoucherOnlyAfterAccountingHasFixedTheAmount() {
+        long vouchersBefore = cashVoucherRepository.count();
         UserAccount director = createDirector("DG-001", "dg1");
         UserAccount manager = createEmployee("MGR-001", "manager1", director, null);
         UserAccount requester = createEmployee("EMP-001", "employee1", manager, director);
         UserAccount accountant = createAccountant("ACC-001", "accountant1", director);
 
         CashRequestResponse created = cashRequestService.create(
-                payload("Mission terrain", new BigDecimal("250000")), requester.getEmail());
+                payload("Mission terrain"), requester.getEmail());
         CashRequestResponse submitted = cashRequestService.submit(created.id(), requester.getEmail());
         CashRequestResponse firstApproval = cashRequestService.approve(submitted.id(), manager.getEmail());
         CashRequestResponse secondApproval = cashRequestService.approve(firstApproval.id(), director.getEmail());
         CashRequestResponse amountSet = cashRequestService.setFinalAmount(
-                secondApproval.id(), new BigDecimal("240000"), "Estimation ajustée", accountant.getEmail());
+                secondApproval.id(), new BigDecimal("240000"), "Montant fixé", accountant.getEmail());
 
         CashVoucherResponse voucher = cashVoucherService.issue(
-                amountSet.id(), "Avance pour mission terrain", accountant.getEmail());
+                amountSet.id(), "Avance pour mission terrain", CashVoucherType.SORTIE, accountant.getEmail());
 
-        assertEquals("000001", voucher.voucherNumber());
+        assertTrue(voucher.voucherNumber().matches("\\d{6}"));
         assertEquals(CashVoucherType.SORTIE, voucher.type());
         assertEquals(CashVoucherStatus.EMIS, voucher.status());
         assertEquals(CashRequestStatus.BON_EMIS, voucher.requestStatus());
         assertEquals(new BigDecimal("240000"), voucher.amount());
         assertEquals("deux cent quarante mille francs CFA", voucher.amountInWords());
-        assertEquals(1, cashVoucherRepository.count());
-        assertEquals(6, eventRepository.count());
+        assertEquals(vouchersBefore + 1, cashVoucherRepository.count());
+        assertEquals(6, eventsFor(amountSet.id()).size());
         assertThrows(IllegalArgumentException.class,
-                () -> cashVoucherService.issue(amountSet.id(), "Deuxième émission", accountant.getEmail()));
+                () -> cashVoucherService.issue(
+                        amountSet.id(), "Deuxième émission", CashVoucherType.SORTIE, accountant.getEmail()));
 
         CashRequestResponse nextRequest = cashRequestService.create(
-                payload("Deuxième mission", new BigDecimal("100000")), requester.getEmail());
+                payload("Deuxième mission"), requester.getEmail());
         CashRequestResponse nextSubmitted = cashRequestService.submit(nextRequest.id(), requester.getEmail());
         CashRequestResponse nextN1 = cashRequestService.approve(nextSubmitted.id(), manager.getEmail());
         CashRequestResponse nextApproved = cashRequestService.approve(nextN1.id(), director.getEmail());
         CashRequestResponse nextAmount = cashRequestService.setFinalAmount(
                 nextApproved.id(), new BigDecimal("100000"), null, accountant.getEmail());
         CashVoucherResponse nextVoucher = cashVoucherService.issue(
-                nextAmount.id(), "Seconde avance", accountant.getEmail());
+                nextAmount.id(), "Seconde avance", CashVoucherType.SORTIE, accountant.getEmail());
 
-        assertEquals("000002", nextVoucher.voucherNumber());
-        assertEquals(2, cashVoucherRepository.count());
+        assertEquals(Long.parseLong(voucher.voucherNumber()) + 1,
+                Long.parseLong(nextVoucher.voucherNumber()));
+        assertEquals(vouchersBefore + 2, cashVoucherRepository.count());
     }
 
     @Test
@@ -188,11 +193,12 @@ class CashRequestControllerTests {
         UserAccount requester = createEmployee("EMP-001", "employee1", director, null);
         UserAccount accountant = createAccountant("ACC-001", "accountant1", director);
         CashRequestResponse draft = cashRequestService.create(
-                payload("Mission terrain", new BigDecimal("250000")), requester.getEmail());
+                payload("Mission terrain"), requester.getEmail());
 
         assertThrows(IllegalArgumentException.class,
-                () -> cashVoucherService.issue(draft.id(), "Avance mission", accountant.getEmail()));
-        assertEquals(0, cashVoucherRepository.count());
+                () -> cashVoucherService.issue(
+                        draft.id(), "Avance mission", CashVoucherType.SORTIE, accountant.getEmail()));
+        assertTrue(cashVoucherRepository.findByRequestId(draft.id()).isEmpty());
     }
 
     @Test
@@ -206,14 +212,14 @@ class CashRequestControllerTests {
         saveTestSignature(accountant);
 
         CashRequestResponse created = cashRequestService.create(
-                payload("Mission terrain", new BigDecimal("250000")), requester.getEmail());
+                payload("Mission terrain"), requester.getEmail());
         CashRequestResponse submitted = cashRequestService.submit(created.id(), requester.getEmail());
         CashRequestResponse n1 = cashRequestService.approve(submitted.id(), manager.getEmail());
         CashRequestResponse approved = cashRequestService.approve(n1.id(), director.getEmail());
         CashRequestResponse amountSet = cashRequestService.setFinalAmount(
                 approved.id(), new BigDecimal("250000"), null, accountant.getEmail());
         CashVoucherResponse issued = cashVoucherService.issue(
-                amountSet.id(), "Avance mission", accountant.getEmail());
+                amountSet.id(), "Avance mission", CashVoucherType.SORTIE, accountant.getEmail());
 
         assertThrows(IllegalArgumentException.class, () -> cashVoucherService.disburse(
                 created.id(), CashFundOrigin.NSIA, LocalDate.of(2026, 11, 11), accountant.getEmail()));
@@ -221,18 +227,24 @@ class CashRequestControllerTests {
                 created.id(), CashVoucherVisaType.BENEFICIAIRE, requester.getEmail(), Instant.now()));
 
         Instant now = Instant.now();
+        CashVoucherResponse withDirectionVisa = cashVoucherService.sign(
+                created.id(),
+                CashVoucherVisaType.DIRECTION,
+                director.getEmail(),
+                now);
+
         CashVoucherResponse withCashVisa = cashVoucherService.sign(
-                created.id(), CashVoucherVisaType.CAISSE, accountant.getEmail(), now);
-        assertEquals(1, withCashVisa.visas().size());
-        assertThrows(IllegalArgumentException.class, () -> cashVoucherService.sign(
-                created.id(), CashVoucherVisaType.BENEFICIAIRE, requester.getEmail(), Instant.now()));
+                created.id(),
+                CashVoucherVisaType.CAISSE,
+                accountant.getEmail(),
+                Instant.now());
 
         assertThrows(ResponseStatusException.class, () -> cashVoucherService.sign(
                 created.id(), CashVoucherVisaType.DIRECTION, accountant.getEmail(), Instant.now()));
-        assertEquals(1, cashVoucherVisaRepository.count());
+        assertEquals(2, cashVoucherVisaRepository
+                .findAllByVoucherIdOrderBySignedAtAsc(issued.id()).size());
+        assertEquals(2, withCashVisa.visas().size());
 
-        CashVoucherResponse withDirectionVisa = cashVoucherService.sign(
-                created.id(), CashVoucherVisaType.DIRECTION, director.getEmail(), Instant.now());
         CashVoucherResponse withAllVisas = cashVoucherService.sign(
                 created.id(), CashVoucherVisaType.BENEFICIAIRE, requester.getEmail(), Instant.now());
         assertEquals(3, withAllVisas.visas().size());
@@ -244,7 +256,7 @@ class CashRequestControllerTests {
         assertEquals(CashRequestStatus.DECAISSEE, disbursed.requestStatus());
         assertEquals(CashFundOrigin.NSIA, disbursed.fundOrigin());
         assertEquals(3, disbursed.visas().size());
-        assertEquals(10, eventRepository.count());
+        assertEquals(10, eventsFor(created.id()).size());
     }
 
     private void saveTestSignature(UserAccount account) {
@@ -262,7 +274,7 @@ class CashRequestControllerTests {
         UserAccount accountant = createAccountant("ACC-001", "accountant1", director);
 
         CashRequestResponse created = cashRequestService.create(
-                payload("Mission terrain", new BigDecimal("250000")), requester.getEmail());
+                payload("Mission terrain"), requester.getEmail());
         CashRequestResponse submitted = cashRequestService.submit(created.id(), requester.getEmail());
         CashRequestResponse firstApproval = cashRequestService.approve(submitted.id(), manager.getEmail());
         CashRequestResponse approved = cashRequestService.approve(firstApproval.id(), director.getEmail());
@@ -270,18 +282,98 @@ class CashRequestControllerTests {
                 approved.id(), new BigDecimal("250000"), null, accountant.getEmail());
 
         assertThrows(ResponseStatusException.class,
-                () -> cashVoucherService.issue(created.id(), "Avance mission", requester.getEmail()));
-        assertEquals(0, cashVoucherRepository.count());
+                () -> cashVoucherService.issue(
+                        created.id(), "Avance mission", CashVoucherType.SORTIE, requester.getEmail()));
+        assertTrue(cashVoucherRepository.findByRequestId(created.id()).isEmpty());
     }
 
-    private CashRequestPayload payload(String subject, BigDecimal estimatedAmount) {
+    @Test
+    void nPlusOneRequesterWaitsForNPlusTwoThenAccounting() {
+        UserAccount director = createDirector("DG-101", "dg101");
+        UserAccount n2 = createEmployee("N2-101", "n2101", director, null);
+        UserAccount n1 = createEmployee("N1-101", "n1101", n2, director);
+        createEmployee("EMP-101", "employee101", n1, n2);
+        UserAccount accountant = createAccountant("ACC-101", "accountant101", director);
+
+        CashRequestResponse created = cashRequestService.create(
+                payload("Demande du N+1"), n1.getEmail());
+        CashRequestResponse submitted = cashRequestService.submit(created.id(), n1.getEmail());
+
+        assertEquals(n2.getId(), submitted.validatorN1Id());
+        UserAccount assignedAccountant = accountService.get(submitted.validatorN2Id());
+        assertTrue(isAccountingOfficer(assignedAccountant));
+        assertThrows(ResponseStatusException.class,
+                () -> cashRequestService.approve(submitted.id(), assignedAccountant.getEmail()));
+
+        CashRequestResponse n2Approved = cashRequestService.approve(submitted.id(), n2.getEmail());
+        assertEquals(CashRequestStatus.VALIDEE_N1, n2Approved.status());
+        CashRequestResponse accountingApproved = cashRequestService.approve(
+                n2Approved.id(), assignedAccountant.getEmail());
+        assertEquals(CashRequestStatus.VALIDEE, accountingApproved.status());
+        CashRequestResponse amountFixed = cashRequestService.setFinalAmount(
+                accountingApproved.id(), new BigDecimal("150000"), null, assignedAccountant.getEmail());
+        assertEquals(CashRequestStatus.MONTANT_ARRETE, amountFixed.status());
+    }
+
+    @Test
+    void nPlusTwoRequesterStartsDirectlyWithAccounting() {
+        UserAccount director = createDirector("DG-201", "dg201");
+        UserAccount n2 = createEmployee("N2-201", "n2201", director, null);
+        UserAccount n1 = createEmployee("N1-201", "n1201", n2, director);
+        createEmployee("EMP-201", "employee201", n1, n2);
+        UserAccount accountant = createAccountant("ACC-201", "accountant201", director);
+
+        CashRequestResponse created = cashRequestService.create(
+                payload("Demande du N+2"), n2.getEmail());
+        CashRequestResponse submitted = cashRequestService.submit(created.id(), n2.getEmail());
+
+        UserAccount assignedAccountant = accountService.get(submitted.validatorN1Id());
+        assertTrue(isAccountingOfficer(assignedAccountant));
+        assertNull(submitted.validatorN2Id());
+        CashRequestResponse accountingApproved = cashRequestService.approve(
+                submitted.id(), assignedAccountant.getEmail());
+        assertEquals(CashRequestStatus.VALIDEE, accountingApproved.status());
+        CashRequestResponse amountFixed = cashRequestService.setFinalAmount(
+                accountingApproved.id(), new BigDecimal("175000"), null, assignedAccountant.getEmail());
+        assertEquals(CashRequestStatus.MONTANT_ARRETE, amountFixed.status());
+    }
+
+    @Test
+    void accountantRequesterAwaitsAccountingAmountAfterDirectorApproval() {
+        UserAccount director = createDirector("DG-301", "dg301");
+        createAccountant("ACC-301", "accountant301", director);
+
+        CashRequestResponse created = cashRequestService.create(
+                payload("Demande du Comptable"), "accountant301@digin.example");
+        CashRequestResponse submitted = cashRequestService.submit(created.id(), "accountant301@digin.example");
+        CashRequestResponse approvedByDirector = cashRequestService.approve(
+                submitted.id(), director.getEmail());
+
+        assertEquals(CashRequestStatus.VALIDEE, approvedByDirector.status());
+        assertNull(approvedByDirector.finalAmount());
+        assertTrue(cashVoucherRepository.findByRequestId(created.id()).isEmpty());
+    }
+
+    private java.util.List<CashRequestEvent> eventsFor(java.util.UUID requestId) {
+        return eventRepository.findByRequestIdOrderByOccurredAtDesc(requestId);
+    }
+
+    private boolean isAccountingOfficer(UserAccount account) {
+        return account.getStatus() == AccountStatus.ACTIVE
+                && (account.getRole() == AccountRole.COMPTABLE
+                        || account.getRole() == AccountRole.ADJOINT_COMPTABLE);
+    }
+
+    private CashRequestPayload payload(String subject) {
+        LocalDate startDate = LocalDate.now().plusDays(5);
+        LocalDate endDate = startDate.plusDays(5);
+
         return new CashRequestPayload(
                 subject,
                 "Dakar",
-                LocalDate.of(2026, 11, 20),
-                LocalDate.of(2026, 11, 25),
+                startDate,
+                endDate,
                 "Transport",
-                estimatedAmount,
                 "facture.pdf");
     }
 

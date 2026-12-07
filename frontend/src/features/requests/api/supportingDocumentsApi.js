@@ -30,3 +30,11 @@ export function reviewSupportingDocument(requestId, documentId, decision, reason
     { method: 'PUT' },
   )
 }
+
+
+export function closeRegularization(requestId) {
+  return apiRequest(`/api/cash-requests/${requestId}/regularization/close`, {
+    method: 'POST',
+  })
+}
+

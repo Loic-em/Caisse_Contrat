@@ -1,5 +1,6 @@
 package com.example.backend.security;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -53,6 +54,8 @@ class AuthControllerTests {
         assertThrows(AuthenticationException.class, () -> authenticationManager.authenticate(
                 UsernamePasswordAuthenticationToken.unauthenticated(signer.getEmail(), "wrong-password")));
         authController.reauthenticate(new AuthController.ReauthenticationRequest(PASSWORD), authentication, session);
+        assertEquals(signer.getEmail(), session.getAttribute("cashVisaReauthenticatedBy"));
+        assertNotNull(session.getAttribute("cashVisaReauthenticatedAt"));
 
         byte[] png = createPng();
         String dataUrl = "data:image/png;base64," + Base64.getEncoder().encodeToString(png);
@@ -77,8 +80,10 @@ class AuthControllerTests {
                 passwordEncoder.encode(PASSWORD));
         Authentication adminAuthentication = authenticationManager.authenticate(
                 UsernamePasswordAuthenticationToken.unauthenticated(administrator.getEmail(), PASSWORD));
-        assertThrows(ResponseStatusException.class, () -> authController.saveSignature(
-                new AuthController.SignatureRequest(dataUrl), adminAuthentication));
+        assertThrows(ResponseStatusException.class, () ->
+                authController.saveSignature(
+                        new AuthController.SignatureRequest(dataUrl),
+                        adminAuthentication));
     }
 
     private UserAccount createDirector(String employeeId, String emailPrefix) {

@@ -1,0 +1,36 @@
+
+/* Écran de choix du profil lors de la restauration d'une session */
+.profile-gate {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--color-page, #f3f6fa);
+}
+
+.profile-gate-card {
+  width: min(560px, 100%);
+  padding: 32px;
+  border: 1px solid var(--color-line, #dce3ec);
+  border-radius: 18px;
+  background: var(--color-surface, #fff);
+  box-shadow: 0 18px 50px rgba(20, 42, 70, 0.1);
+}
+
+.profile-gate-card h1 { margin: 6px 0 10px; }
+.profile-gate-card > p:not(.eyebrow) { color: var(--color-muted); line-height: 1.6; }
+.profile-gate-actions { display: grid; gap: 12px; margin-top: 24px; }
+.profile-gate-actions button {
+  display: grid;
+  gap: 5px;
+  padding: 18px;
+  text-align: left;
+  border: 1px solid var(--color-line, #dce3ec);
+  border-radius: 12px;
+  background: var(--color-surface, #fff);
+  color: var(--color-ink, #17283c);
+  cursor: pointer;
+}
+.profile-gate-actions button:hover { border-color: var(--color-brand-blue, #1765a8); background: var(--color-surface-soft, #f5f9fd); }
+.profile-gate-actions span { color: var(--color-muted); font-size: 13px; }
+.profile-gate-logout { margin-top: 18px; border: 0; background: transparent; color: var(--color-muted); cursor: pointer; }

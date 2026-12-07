@@ -1,0 +1,196 @@
+/* Conteneur principal */
+.content-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 1000px;
+  padding-bottom: 32px;
+}
+
+/* Titre principal */
+.content-page > h1 {
+  margin: 0;
+  font-size: 1.9rem;
+  font-weight: 500;
+  color: #0f172a;
+}
+
+/* Barre de compteur et bouton "Tout marquer comme lu" */
+.content-page > p:has(button) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 12px 16px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.content-page > p:has(button) button {
+  padding: 7px 14px;
+  background-color: #ffffff;
+  color: #0284c7;
+  border: 1px solid #bae6fd;
+  border-radius: 6px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.content-page > p:has(button) button:hover {
+  background-color: #0284c7;
+  color: #ffffff;
+  border-color: #0284c7;
+}
+
+/* Messages d'erreur, de chargement ou d'état vide */
+.content-page > p[role="alert"] {
+  margin: 0;
+  padding: 12px 16px;
+  background-color: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.content-page > p[role="status"],
+.content-page > p:not([role]):not(:has(button)) {
+  margin: 0;
+  padding: 36px 20px;
+  text-align: center;
+  color: #64748b;
+  background-color: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  font-size: 0.92rem;
+}
+
+/* Liste des notifications */
+.content-page > ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Carte individuelle de notification */
+.content-page > ul > li {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 18px 20px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.content-page > ul > li:hover {
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+  border-color: #cbd5e1;
+}
+
+/* Mise en évidence des notifications non lues (contiennent <em>) */
+.content-page > ul > li:has(em) {
+  background-color: #f0f9ff;
+  border-color: #bae6fd;
+  border-left: 4px solid #0284c7;
+}
+
+/* Titre de la notification */
+.content-page > ul > li > strong {
+  font-size: 1rem;
+  font-weight: 500;
+  color: #0f172a;
+}
+
+/* Badge "Nouveau" */
+.content-page > ul > li > em {
+  font-style: normal;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #0284c7;
+  margin-left: 4px;
+}
+
+/* Corps du message */
+.content-page > ul > li > p {
+  margin: 8px 0 12px 0;
+  font-size: 0.9rem;
+  color: #334155;
+  line-height: 1.5;
+}
+
+/* Date de la notification */
+.content-page > ul > li > small {
+  display: inline-block;
+  font-size: 0.8rem;
+  color: #64748b;
+  margin-right: 16px;
+  vertical-align: middle;
+}
+
+/* Boutons d'action sur chaque notification */
+.content-page > ul > li > button {
+  padding: 6px 12px;
+  margin-right: 8px;
+  margin-top: 6px;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+/* Premier bouton ("Consulter la demande") */
+.content-page > ul > li > button:first-of-type {
+  background-color: #0284c7;
+  color: #ffffff;
+  border: 1px solid #0284c7;
+}
+
+.content-page > ul > li > button:first-of-type:hover {
+  background-color: #0369a1;
+  border-color: #0369a1;
+}
+
+/* Second bouton ("Marquer comme lu") */
+.content-page > ul > li > button:nth-of-type(2),
+.content-page > ul > li > button:only-of-type:last-child {
+  background-color: #ffffff;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+.content-page > ul > li > button:nth-of-type(2):hover {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+/* Si le seul bouton présent est "Consulter la demande", il garde le style bleu */
+.content-page > ul > li > button:first-of-type:only-of-type {
+  background-color: #0284c7;
+  color: #ffffff;
+  border-color: #0284c7;
+}
+
+/* Adaptation mobile */
+@media (max-width: 640px) {
+  .content-page > p:has(button) {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .content-page > ul > li > small {
+    display: block;
+    margin-bottom: 8px;
+  }
+}

@@ -1,60 +1,75 @@
 import { getNavigationGroupsForRole } from '../../app/navigation'
 import Icon from '../icons/Icon'
 import './Sidebar.css'
+import { LogoutOutlined } from '@ant-design/icons'
+import logoDiginFactory from '../../assets/logo_diginfactory.png'
 
-function Sidebar({ activePage, currentUser, homePageId, onNavigate }) {
-  const visibleGroups = getNavigationGroupsForRole(currentUser.role)
+function Sidebar({ activePage, currentUser, homePageId, onNavigate, onLogout }) {
+  const visibleGroups = getNavigationGroupsForRole(currentUser?.role, currentUser?.activeProfile)
+
   return (
     <aside className="sidebar">
-      {/* Le bouton de marque ramène toujours à la page d'accueil. */}
+
+      {/* Logo et identité de l'application */}
       <button
         className="brand"
         type="button"
         onClick={() => onNavigate(homePageId)}
-        aria-label={currentUser.role === 'ADMINISTRATEUR' ? 'Retour aux comptes' : 'Retour à la vue d’ensemble'}
+        aria-label={
+          currentUser.role === 'ADMINISTRATEUR'
+            ? 'Digin Factory — Retour aux comptes'
+            : 'Digin Factory — Retour à la vue d’ensemble'
+        }
       >
-        <img
-          className="brand-logo"
-          src="https://www.diginfactory.com/logo-white.png"
-          alt="DIGIN FACTORY"
-        />
-        <span className="brand-copy">
-          <span>Gestion interne</span>
+        <span className="brand-logo-frame" aria-hidden="true">
+          <img
+            className="brand-logo"
+            src={logoDiginFactory}
+            alt=""
+          />
         </span>
       </button>
 
+      {/* Navigation principale */}
       <nav className="main-nav" aria-label="Navigation principale">
         {visibleGroups.map((group) => (
           <div className="nav-group" key={group.label}>
-            <p className="nav-group-title">{group.label}</p>
-            {group.items.map((item) => (
+            <p className="nav-group-title">
+              {group.label}
+            </p>
+
+            {group.items.map((item) => {
+              const isActive = activePage === item.id
+
+              return (
                 <button
-                  className={`nav-link ${activePage === item.id ? 'active' : ''}`}
+                  className={`nav-link ${isActive ? 'active' : ''}`}
                   key={item.id}
                   type="button"
-                  aria-current={activePage === item.id ? 'page' : undefined}
+                  aria-current={isActive ? 'page' : undefined}
                   onClick={() => onNavigate(item.id)}
                 >
-                  <Icon name={item.icon} size={19} />
+                  <Icon name={item.icon} size={17} />
                   <span>{item.label}</span>
                 </button>
-              ))}
+              )
+            })}
           </div>
         ))}
       </nav>
 
-      <div className="sidebar-bottom">
-        {/* La note rappelle que le menu et les actions sont adaptés au profil connecté. */}
-        <div className="sidebar-note">
-          <span className="note-icon"><Icon name="shield" size={18} /></span>
-          <p>
-            <strong>Accès selon votre profil</strong>
-            <span>
-              Les pages et les actions disponibles suivent les droits de votre compte.
-            </span>
-          </p>
-        </div>
+      {/* Pied de la barre latérale : Bouton Déconnexion tout en bas */}
+      <div className="sidebar-footer">
+        <button
+        className="nav-link logout-link"
+        type="button"
+        onClick={onLogout}
+      >
+        <LogoutOutlined style={{ fontSize: 17 }} />
+        <span>Déconnexion</span>
+      </button>
       </div>
+
     </aside>
   )
 }

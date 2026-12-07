@@ -6,6 +6,21 @@
     <meta name="theme-color" content="#f7f8fc" />
     <meta name="description" content="Espace de gestion interne de Digin Factory." />
     <title>Gestion interne | Digin Factory</title>
+    <script>
+      (() => {
+        let savedTheme
+        try {
+          savedTheme = localStorage.getItem('digin-factory-theme')
+        } catch {
+          savedTheme = null
+        }
+        const theme = ['light', 'dark', 'system'].includes(savedTheme) ? savedTheme : 'light'
+        const dark = theme === 'dark'
+          || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

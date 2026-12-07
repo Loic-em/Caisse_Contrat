@@ -1,9 +1,9 @@
 package com.example.backend.accounts;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +24,14 @@ public class AccountService {
         this.clock = clock;
     }
 
+    @Transactional(readOnly = true)
+    public boolean hasDualProfile(UserAccount account) {
+        if (account == null || account.getRole() == AccountRole.ADMINISTRATEUR) {
+            return false;
+        }
+        return accounts.existsByManagerN1_IdOrManagerN2_Id(account.getId(), account.getId());
+    }
+
     @Transactional
     public UserAccount create(AccountRequest request) {
         validateRequiredFields(request);
@@ -41,6 +49,35 @@ public class AccountService {
         UserAccount account = createValidated(request, new Hierarchy(null, null));
         account.setPasswordHash(passwordHash);
         return accounts.save(account);
+    }
+
+    /**
+     * Garantit l'existence d'un administrateur utilisable, sans supprimer de données.
+     * Le compte est créé s'il n'existe pas. S'il existe déjà, son mot de passe n'est remplacé que
+     * si le hash stocké n'est pas un hash BCrypt valide ou si {@code forcePasswordReset} est vrai ;
+     * un compte désactivé ou sans le rôle administrateur est réactivé.
+     */
+    @Transactional
+    public UserAccount ensureInitialAdministrator(
+            AccountRequest request,
+            String passwordHash,
+            boolean forcePasswordReset) {
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+        UserAccount existing = accounts.findByEmailIgnoreCase(email).orElse(null);
+        if (existing == null) {
+            return createInitialAdministratorWithPassword(request, passwordHash);
+        }
+        if (forcePasswordReset || !isBcryptHash(existing.getPasswordHash())) {
+            existing.setPasswordHash(passwordHash);
+        }
+        if (existing.getStatus() != AccountStatus.ACTIVE || existing.getRole() != AccountRole.ADMINISTRATEUR) {
+            existing.restoreAdministratorAccess();
+        }
+        return accounts.save(existing);
+    }
+
+    private static boolean isBcryptHash(String hash) {
+        return hash != null && hash.matches("^\\$2[aby]\\$\\d{2}\\$.{53}$");
     }
 
     private UserAccount createValidated(AccountRequest request, Hierarchy hierarchy) {
@@ -71,6 +108,14 @@ public class AccountService {
     public UserAccount createWithPassword(AccountRequest request, String passwordHash) {
         UserAccount account = create(request);
         account.setPasswordHash(passwordHash);
+        return accounts.save(account);
+    }
+
+    @Transactional
+    public UserAccount createPendingAccount(AccountRequest request) {
+        validateRequiredFields(request);
+        UserAccount account = createValidated(request, resolveHierarchy(request, null));
+        account.awaitActivation();
         return accounts.save(account);
     }
 
@@ -113,9 +158,23 @@ public class AccountService {
     }
 
     @Transactional
+    public UserAccount archive(UUID accountId) {
+        UserAccount account = findAccount(accountId);
+        if (account.getRole() == AccountRole.ADMINISTRATEUR) {
+            throw new IllegalArgumentException("Un compte administrateur ne peut pas être archivé depuis l’annuaire des employés.");
+        }
+        account.archive(clock.instant());
+        return accounts.save(account);
+    }
+
+    @Transactional
     public UserAccount reactivate(UUID accountId) {
         UserAccount account = findAccount(accountId);
-        account.reactivate();
+        if (account.getPasswordHash() == null || account.getPasswordHash().isBlank()) {
+            account.awaitActivation();
+        } else {
+            account.reactivate();
+        }
         return accounts.save(account);
     }
 
@@ -129,6 +188,12 @@ public class AccountService {
     @Transactional(readOnly = true)
     public UserAccount get(UUID accountId) {
         return findAccount(accountId);
+    }
+
+    @Transactional(readOnly = true)
+    public UserAccount getByEmail(String email) {
+        return accounts.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new AccountNotFoundException("Le compte connecté n’existe plus."));
     }
 
     private UserAccount findAccount(UUID accountId) {
@@ -160,8 +225,13 @@ public class AccountService {
 
     private Hierarchy resolveHierarchy(AccountRequest request, UUID accountId) {
         if (request.role() == AccountRole.ADMINISTRATEUR) {
+            if (request.managerN1Id() != null || request.managerN2Id() != null) {
+                throw new IllegalArgumentException(
+                        "Un compte administrateur ne peut pas être rattaché à la hiérarchie opérationnelle.");
+            }
             return new Hierarchy(null, null);
         }
+
         if (request.managerN1Id() == null) {
             if (request.role() == AccountRole.DIRECTEUR_GENERAL) {
                 return new Hierarchy(null, null);
@@ -206,4 +276,5 @@ public class AccountService {
 
     private record Hierarchy(UserAccount managerN1, UserAccount managerN2) {
     }
+
 }

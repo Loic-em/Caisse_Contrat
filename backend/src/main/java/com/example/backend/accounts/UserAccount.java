@@ -57,11 +57,28 @@ public class UserAccount {
     @Column(nullable = false)
     private boolean active;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "approval_status", length = 24)
+    private AccountStatus approvalStatus;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "validated_by_id")
+    private UserAccount validatedBy;
+
+    @Column(name = "validated_at")
+    private Instant validatedAt;
+
+    @Column(name = "rejection_reason", length = 500)
+    private String rejectionReason;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
     @Column(name = "deactivated_at")
     private Instant deactivatedAt;
+
+    @Column(name = "archived_at")
+    private Instant archivedAt;
 
     @Version
     @Column(nullable = false)
@@ -95,6 +112,7 @@ public class UserAccount {
                 managerN1,
                 managerN2);
         this.active = true;
+        this.approvalStatus = AccountStatus.ACTIVE;
     }
 
     void updateDetails(
@@ -123,6 +141,32 @@ public class UserAccount {
             throw new IllegalStateException("Ce compte est déjà désactivé.");
         }
         active = false;
+        approvalStatus = AccountStatus.DISABLED;
+        deactivatedAt = at;
+    }
+
+    void awaitActivation() {
+        active = false;
+        approvalStatus = AccountStatus.PENDING;
+        deactivatedAt = null;
+        archivedAt = null;
+    }
+
+    void activateWithPassword(String passwordHash) {
+        setPasswordHash(passwordHash);
+        active = true;
+        approvalStatus = AccountStatus.ACTIVE;
+        deactivatedAt = null;
+        archivedAt = null;
+    }
+
+    void archive(Instant at) {
+        if (getStatus() == AccountStatus.ARCHIVED) {
+            throw new IllegalStateException("Ce compte est déjà archivé.");
+        }
+        active = false;
+        approvalStatus = AccountStatus.ARCHIVED;
+        archivedAt = at;
         deactivatedAt = at;
     }
 
@@ -131,7 +175,17 @@ public class UserAccount {
             throw new IllegalStateException("Ce compte est déjà actif.");
         }
         active = true;
+        approvalStatus = AccountStatus.ACTIVE;
         deactivatedAt = null;
+        archivedAt = null;
+    }
+
+    void restoreAdministratorAccess() {
+        this.role = AccountRole.ADMINISTRATEUR;
+        this.active = true;
+        this.approvalStatus = AccountStatus.ACTIVE;
+        this.deactivatedAt = null;
+        this.rejectionReason = null;
     }
 
     void setPasswordHash(String passwordHash) {
@@ -193,7 +247,22 @@ public class UserAccount {
     }
 
     public AccountStatus getStatus() {
+        if (approvalStatus != null) {
+            return approvalStatus;
+        }
         return active ? AccountStatus.ACTIVE : AccountStatus.DISABLED;
+    }
+
+    public UserAccount getValidatedBy() {
+        return validatedBy;
+    }
+
+    public Instant getValidatedAt() {
+        return validatedAt;
+    }
+
+    public String getRejectionReason() {
+        return rejectionReason;
     }
 
     public Instant getCreatedAt() {
@@ -202,6 +271,10 @@ public class UserAccount {
 
     public Instant getDeactivatedAt() {
         return deactivatedAt;
+    }
+
+    public Instant getArchivedAt() {
+        return archivedAt;
     }
 
     public long getVersion() {
